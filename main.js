@@ -125,6 +125,22 @@ ipcMain.handle('select-folder', async () => {
   return scanFolder(res.filePaths[0]);
 });
 
+ipcMain.handle('inspect-paths', async (_evt, paths) => {
+  if (!Array.isArray(paths)) return [];
+  const results = [];
+  for (const p of paths) {
+    if (typeof p !== 'string' || !fs.existsSync(p)) continue;
+    if (fs.statSync(p).isDirectory()) {
+      results.push({ kind: 'folder', ...scanFolder(p) });
+      continue;
+    }
+    const ext = path.extname(p).toLowerCase();
+    if (!IMAGE_EXT.has(ext) && !VIDEO_EXT.has(ext)) continue;
+    results.push({ kind: 'file', file: { name: path.basename(p), path: p, url: toFileUrl(p), type: VIDEO_EXT.has(ext) ? 'video' : 'image' } });
+  }
+  return results;
+});
+
 ipcMain.handle('scan-folders', async (_evt, folders) => {
   if (!Array.isArray(folders)) return [];
   const unique = [...new Set(folders.filter((f) => typeof f === 'string' && f.trim()))];

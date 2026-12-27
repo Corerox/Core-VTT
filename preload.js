@@ -1,6 +1,8 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('vttAPI', {
+  getPathForFile: (file) => webUtils.getPathForFile(file),
+  inspectPaths: (paths) => ipcRenderer.invoke('inspect-paths', paths),
   selectFolder: () => ipcRenderer.invoke('select-folder'),
   scanFolders: (folders) => ipcRenderer.invoke('scan-folders', folders),
   saveMap: (jsonData, isAuto) => ipcRenderer.invoke('save-map', jsonData, isAuto),

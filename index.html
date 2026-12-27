@@ -124,6 +124,8 @@
   #grid-canvas, #fog-canvas, #draw-preview-canvas { pointer-events: none; }
   #fog-canvas.drawing { pointer-events: auto; cursor: crosshair; }
   #draw-preview-canvas { z-index: 9500; }
+  #stage.fog-drawing .map-object { pointer-events: none; }
+  .snap-marker { position: absolute; width: 10px; height: 10px; transform: translate(-50%, -50%); background: #ff2d2d; border: 1px solid #fff; box-shadow: 0 0 8px 3px rgba(255, 45, 45, 0.8); z-index: 9600; pointer-events: none; }
 
   .map-object {
     position: absolute; cursor: move; border: 1px solid transparent;
@@ -218,6 +220,8 @@
   }
   .layer-card { background: #1b202a; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 6px; padding: 4px; }
   .layer-card.active { border-color: var(--accent); }
+  .layer-color { width: 18px !important; height: 18px !important; }
+  .stats-window .panel-header > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .layer-card.pulse-danger { animation: pulseDanger 0.55s ease-in-out 3; }
   .layer-row, .obj-row { display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 4px; cursor: pointer; }
   .layer-row:hover, .obj-row:hover { background: rgba(255, 255, 255, 0.06); }
@@ -284,7 +288,7 @@
     <div class="dropdown-wrap">
       <button id="btn-global" type="button">Global ▾</button>
     </div>
-    <button id="btn-tools" type="button">Outils</button>
+    <button id="btn-tools" type="button">Outils ▾</button>
     <button id="btn-open-player" type="button">Joueur</button>
   </div>
 
@@ -326,6 +330,10 @@
   </div>
 </div>
 
+<div id="tools-menu" class="dropdown-menu">
+  <button id="btn-draw" class="ctx-item" type="button">Dessin</button>
+</div>
+
 <div id="maps-menu" class="dropdown-menu">
   <div id="maps-menu-hdr">
     <strong style="font-size:12px;">Cartes</strong>
@@ -345,7 +353,7 @@
 
 <div class="panel" id="panel-tools" style="top: 60px; left: 372px; width: 250px; z-index: 506; display:none;">
   <div class="panel-header">
-    <span>Outils</span>
+    <span>Dessin</span>
     <div class="panel-header-actions">
       <button class="toggle-btn" type="button">−</button>
       <button class="close-btn" type="button" title="Fermer">×</button>
@@ -456,6 +464,7 @@ let worldWidth = 2400;
 let worldHeight = 1600;
 let uid = 1;
 let panelZ = 520;
+const CANVAS_BG = '#101318';
 function reserveIds(json) {
   for (const match of json.matchAll(/"(?:obj|layer|map|lib-item|lib-dir)-(\d+)"/g)) uid = Math.max(uid, Number(match[1]) + 1);
 }
@@ -487,17 +496,23 @@ function clampFogOpacity(val) {
   return Math.max(0, Math.min(1, Math.round(n * 100) / 100));
 }
 
+function isDeletableLayer(layer) {
+  return !isProtectedLayer(layer) || Boolean(layer.isFog && layer.id !== 'layer-fog');
+}
+
 function normalizeLayerStack(layers, playerConfig) {
   const list = Array.isArray(layers) ? layers.map((l) => ({ ...l })) : [];
-  let fog = list.find((l) => l.isFog || l.id === 'layer-fog');
+  const extraFogs = list.filter((l) => l.isFog && l.id !== 'layer-fog').map((l) => ({ ...l, fogOps: l.fogOps || [], objects: [] }));
+  let fog = list.find((l) => l.id === 'layer-fog');
   let grid = list.find((l) => l.isGrid || l.id === 'layer-grid');
   let bg = list.find((l) => l.isBg || l.id === 'layer-bg');
 
-  if (!fog) fog = { id: 'layer-fog', name: 'Brouillard de Guerre', isFog: true, visible: true, locked: false, fogMode: 'add', fogTool: 'rect', fogColor: '#000000', fogBlur: 0, fogOpacity: 1, fogOps: [], objects: [] };
+  if (!fog) fog = { id: 'layer-fog', name: 'Brouillard de Guerre', isFog: true, visible: true, locked: false, fogMode: 'add', fogTool: 'rect', fogColor: CANVAS_BG, fogBlur: 0, fogOpacity: 1, fogOps: [], objects: [] };
   else {
     fog.id = 'layer-fog';
     fog.isFog = true;
     fog.fogOps = fog.fogOps || [];
+    fog.fogColor = fog.fogColor || CANVAS_BG;
     fog.fogBlur = Math.max(0, Number(fog.fogBlur) || 0);
     fog.fogOpacity = clampFogOpacity(fog.fogOpacity);
   }
@@ -517,7 +532,7 @@ function normalizeLayerStack(layers, playerConfig) {
     customLayers.push({ id: objLayerId, name: 'Objets', visible: true, locked: false, objectsCollapsed: false, objects: [] });
   }
 
-  const nextLayers = [fog, grid, ...customLayers, bg];
+  const nextLayers = [...customLayers, grid, ...[fog, ...extraFogs].sort((a, b) => list.findIndex((l) => l.id === a.id) - list.findIndex((l) => l.id === b.id)), bg];
   const cfg = playerConfig || { showGrid: true, showFog: true, showNames: true, layers: {} };
   cfg.layers = cfg.layers || {};
   nextLayers.forEach((l) => {
@@ -529,7 +544,7 @@ function normalizeLayerStack(layers, playerConfig) {
 function createBlankLayers() {
   const objLayerId = nextId('layer');
   return normalizeLayerStack([
-    { id: 'layer-fog', name: 'Brouillard de Guerre', isFog: true, visible: true, locked: false, fogMode: 'add', fogTool: 'rect', fogColor: '#000000', fogBlur: 0, fogOpacity: 1, fogOps: [], objects: [] },
+    { id: 'layer-fog', name: 'Brouillard de Guerre', isFog: true, visible: true, locked: false, fogMode: 'add', fogTool: 'rect', fogColor: CANVAS_BG, fogBlur: 0, fogOpacity: 1, fogOps: [], objects: [] },
     { id: 'layer-grid', name: 'Grille', isGrid: true, visible: true, locked: false, grid: { type: 'square', size: 60, opacity: 0.35, lineWidth: 1, color: '#ffffff' }, objects: [] },
     { id: objLayerId, name: 'Objets', visible: true, locked: false, objectsCollapsed: false, objects: [] },
     { id: 'layer-bg', name: 'Fond', isBg: true, visible: true, locked: false, objectsCollapsed: false, objects: [] }
@@ -974,7 +989,7 @@ window.addEventListener('mouseup', (e) => { if (panStart && e.button === 1) { pa
 viewport.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
 document.getElementById('btn-reset-zoom').onclick = () => { state.adminCamera = { scale: 1, x: 0, y: 0 }; applyCamera(); setStatus('Caméra réinitialisée'); };
 
-function bringPanelToFront(panel) { panelZ += 1; panel.style.zIndex = String(panelZ); }
+function bringPanelToFront(panel) { panelZ += 1; panel.style.zIndex = String(panelZ); const win = panel.dataset.statsKey && state.statsWindows.find((w) => w.key === panel.dataset.statsKey); if (win) win.z = panelZ; }
 function setPanelCollapsed(panel, collapsed) { panel.classList.toggle('collapsed', collapsed); const btn = panel.querySelector('.toggle-btn'); if (btn) btn.textContent = collapsed ? '+' : '−'; }
 
 function bindPanelInteractions(panel) {
@@ -997,9 +1012,7 @@ function bindPanelInteractions(panel) {
     if (e.button !== 0 || headerButtons.some((b) => b === e.target || b.contains(e.target))) return;
     bringPanelToFront(panel); const sx = e.clientX, sy = e.clientY, rect = panel.getBoundingClientRect();
     panel.style.right = 'auto'; panel.style.left = rect.left + 'px'; panel.style.top = rect.top + 'px';
-    let moved = false;
     const onMove = (ev) => {
-      if (Math.hypot(ev.clientX - sx, ev.clientY - sy) > 4) moved = true;
       const nx = rect.left + ev.clientX - sx, ny = Math.max(42, rect.top + ev.clientY - sy);
       panel.style.left = nx + 'px'; panel.style.top = ny + 'px';
       if (panel.dataset.statsKey) {
@@ -1009,13 +1022,15 @@ function bindPanelInteractions(panel) {
     };
     const onUp = () => {
       window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp);
-      if (!moved && toggleBtn) {
-        const nextCol = !panel.classList.contains('collapsed');
-        setPanelCollapsed(panel, nextCol);
-        if (panel.dataset.statsKey) { const win = state.statsWindows.find((w) => w.key === panel.dataset.statsKey); if (win) win.collapsed = nextCol; }
-      }
     };
     window.addEventListener('mousemove', onMove); window.addEventListener('mouseup', onUp);
+  });
+  header.addEventListener('dblclick', (e) => {
+    if (!toggleBtn || headerButtons.some((b) => b === e.target || b.contains(e.target))) return;
+    const nextCol = !panel.classList.contains('collapsed');
+    setPanelCollapsed(panel, nextCol);
+    const win = panel.dataset.statsKey && state.statsWindows.find((w) => w.key === panel.dataset.statsKey);
+    if (win) win.collapsed = nextCol;
   });
   if (resizeV) {
     resizeV.addEventListener('mousedown', (e) => {
@@ -1038,7 +1053,13 @@ function setActiveTool(tool) {
   document.querySelectorAll('.tool-btn').forEach((b) => b.classList.toggle('active', b.dataset.tool === tool));
   setStatus(tool ? `Outil actif : ${tool}` : 'Outil désactivé');
 }
-btnTools.onclick = () => { const isOpen = toolsPanel.style.display !== 'none'; if (isOpen) { toolsPanel.style.display = 'none'; btnTools.classList.remove('active'); setActiveTool(null); } else { toolsPanel.style.display = 'flex'; setPanelCollapsed(toolsPanel, false); bringPanelToFront(toolsPanel); btnTools.classList.add('active'); } };
+const toolsMenu = document.getElementById('tools-menu');
+btnTools.onclick = (e) => { e.stopPropagation(); const willOpen = !toolsMenu.classList.contains('open'); globalMenu.classList.remove('open'); mapsMenu.classList.remove('open'); toolsMenu.classList.remove('open'); if (willOpen) openDropdownAt(toolsMenu, btnTools); };
+window.addEventListener('click', (e) => { if (!toolsMenu.contains(e.target)) toolsMenu.classList.remove('open'); });
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') toolsMenu.classList.remove('open'); });
+btnGlobal.addEventListener('click', () => toolsMenu.classList.remove('open'));
+currentMapBadge.addEventListener('click', () => toolsMenu.classList.remove('open'));
+document.getElementById('btn-draw').onclick = () => { toolsMenu.classList.remove('open'); const isOpen = toolsPanel.style.display !== 'none'; if (isOpen) { toolsPanel.style.display = 'none'; btnTools.classList.remove('active'); setActiveTool(null); } else { toolsPanel.style.display = 'flex'; setPanelCollapsed(toolsPanel, false); bringPanelToFront(toolsPanel); btnTools.classList.add('active'); } };
 document.querySelectorAll('.tool-btn').forEach((b) => { b.onclick = () => setActiveTool(state.activeTool === b.dataset.tool ? null : b.dataset.tool); });
 document.getElementById('tool-color').oninput = (e) => { saveLastColor(e.target.value); };
 document.getElementById('tool-lw-dec').onclick = () => { state.toolLineWidth = Math.max(1, state.toolLineWidth - 1); document.getElementById('tool-lw-val').textContent = `${state.toolLineWidth} px`; };
@@ -1181,36 +1202,69 @@ function drawGrid() {
 const fogOffscreen = document.createElement('canvas'), fogOffCtx = fogOffscreen.getContext('2d');
 const fogBlurCanvas = document.createElement('canvas'), fogBlurCtx = fogBlurCanvas.getContext('2d');
 let draftFogOp = null;
+function getActiveFogLayer() {
+  return state.layers.find((l) => l.isFog && l.id === state.activeLayerId) || null;
+}
 function drawFog() {
+  stage.classList.remove('fog-drawing');
   const canvas = document.getElementById('fog-canvas'); canvas.width = worldWidth; canvas.height = worldHeight;
   const ctx = canvas.getContext('2d'); ctx.clearRect(0, 0, worldWidth, worldHeight);
-  const fogLayer = state.layers.find((l) => l.isFog); if (!fogLayer || !fogLayer.visible) { canvas.classList.remove('drawing'); return; }
-  if (IS_PLAYER_MODE && state.playerConfig && state.playerConfig.showFog === false) { canvas.classList.remove('drawing'); return; }
+  const fogLayers = state.layers.filter((l) => l.isFog && l.visible);
+  if (!fogLayers.length || (IS_PLAYER_MODE && state.playerConfig && state.playerConfig.showFog === false)) { canvas.classList.remove('drawing'); return; }
   canvas.style.zIndex = (state.layers.length - state.layers.findIndex((l) => l.isFog)) * 1000;
-  canvas.classList.toggle('drawing', !IS_PLAYER_MODE && state.activeLayerId === fogLayer.id && !fogLayer.locked && !state.activeTool);
-  fogOffscreen.width = worldWidth; fogOffscreen.height = worldHeight; fogOffCtx.clearRect(0, 0, worldWidth, worldHeight);
-  for (const op of (fogLayer.fogOps || [])) {
-    fogOffCtx.save(); fogOffCtx.globalCompositeOperation = op.mode === 'erase' ? 'destination-out' : 'source-over';
-    fogOffCtx.fillStyle = fogLayer.fogColor || '#000000'; traceShape(fogOffCtx, op); fogOffCtx.fill(); fogOffCtx.restore();
+  const active = getActiveFogLayer();
+  canvas.classList.toggle('drawing', Boolean(!IS_PLAYER_MODE && active && active.visible && !active.locked && !state.activeTool));
+  stage.classList.toggle('fog-drawing', canvas.classList.contains('drawing'));
+  // Chaque brouillard est composé à part : la gomme de l'un n'efface pas les autres (du bas vers le haut)
+  for (const fogLayer of [...fogLayers].reverse()) {
+    fogOffscreen.width = worldWidth; fogOffscreen.height = worldHeight; fogOffCtx.clearRect(0, 0, worldWidth, worldHeight);
+    for (const op of (fogLayer.fogOps || [])) {
+      fogOffCtx.save(); fogOffCtx.globalCompositeOperation = op.mode === 'erase' ? 'destination-out' : 'source-over';
+      fogOffCtx.fillStyle = fogLayer.fogColor || CANVAS_BG; traceShape(fogOffCtx, op); fogOffCtx.fill(); fogOffCtx.restore();
+    }
+    const blurPx = Math.max(0, Number(fogLayer.fogBlur) || 0);
+    ctx.save(); ctx.globalAlpha = clampFogOpacity(fogLayer.fogOpacity);
+    if (blurPx > 0) {
+      fogBlurCanvas.width = worldWidth; fogBlurCanvas.height = worldHeight; fogBlurCtx.clearRect(0, 0, worldWidth, worldHeight);
+      fogBlurCtx.filter = `blur(${blurPx}px)`; fogBlurCtx.drawImage(fogOffscreen, 0, 0);
+      ctx.drawImage(fogBlurCanvas, 0, 0);
+    } else ctx.drawImage(fogOffscreen, 0, 0);
+    ctx.restore();
   }
-  const blurPx = Math.max(0, Number(fogLayer.fogBlur) || 0);
-  const fogOpacity = clampFogOpacity(fogLayer.fogOpacity);
-  ctx.save(); ctx.globalAlpha = fogOpacity;
-  if (blurPx > 0) {
-    fogBlurCanvas.width = worldWidth; fogBlurCanvas.height = worldHeight; fogBlurCtx.clearRect(0, 0, worldWidth, worldHeight);
-    fogBlurCtx.filter = `blur(${blurPx}px)`; fogBlurCtx.drawImage(fogOffscreen, 0, 0);
-    ctx.drawImage(fogBlurCanvas, 0, 0);
-  } else {
-    ctx.drawImage(fogOffscreen, 0, 0);
-  }
-  ctx.restore();
   if (!IS_PLAYER_MODE && draftFogOp) { ctx.save(); ctx.globalAlpha = 0.35; ctx.fillStyle = draftFogOp.mode === 'erase' ? '#4fe3c1' : '#ff4f4f'; traceShape(ctx, draftFogOp); ctx.fill(); ctx.restore(); }
 }
 const fogCanvas = document.getElementById('fog-canvas'); let fogStart = null;
-fogCanvas.addEventListener('mousedown', (e) => { if (IS_PLAYER_MODE || e.button !== 0 || state.activeTool) return; const fogLayer = state.layers.find((l) => l.isFog); if (!fogLayer || state.activeLayerId !== fogLayer.id || fogLayer.locked) return; const rect = fogCanvas.getBoundingClientRect(); fogStart = { x: (e.clientX - rect.left) / state.adminCamera.scale, y: (e.clientY - rect.top) / state.adminCamera.scale }; draftFogOp = { mode: fogLayer.fogMode || 'add', shape: fogLayer.fogTool || 'rect', x: fogStart.x, y: fogStart.y, w: 0, h: 0 }; });
+fogCanvas.addEventListener('mousedown', (e) => { if (IS_PLAYER_MODE || e.button !== 0 || state.activeTool) return; const fogLayer = getActiveFogLayer(); if (!fogLayer || !fogLayer.visible || fogLayer.locked) return; const rect = fogCanvas.getBoundingClientRect(); fogStart = { x: (e.clientX - rect.left) / state.adminCamera.scale, y: (e.clientY - rect.top) / state.adminCamera.scale }; draftFogOp = { mode: fogLayer.fogMode || 'add', shape: fogLayer.fogTool || 'rect', x: fogStart.x, y: fogStart.y, w: 0, h: 0 }; });
 window.addEventListener('mousemove', (e) => { if (!fogStart || !draftFogOp) return; const rect = fogCanvas.getBoundingClientRect(); draftFogOp.w = (e.clientX - rect.left) / state.adminCamera.scale - fogStart.x; draftFogOp.h = (e.clientY - rect.top) / state.adminCamera.scale - fogStart.y; drawFog(); });
-window.addEventListener('mouseup', () => { if (!fogStart || !draftFogOp) return; const fogLayer = state.layers.find((l) => l.isFog); if (fogLayer && Math.abs(draftFogOp.w) > 6 && Math.abs(draftFogOp.h) > 6) { recordAction('Brouillard'); fogLayer.fogOps.push({ ...draftFogOp }); syncPlayer(true); setStatus('Brouillard mis à jour'); } fogStart = null; draftFogOp = null; drawFog(); });
+window.addEventListener('mouseup', () => { if (!fogStart || !draftFogOp) return; const fogLayer = getActiveFogLayer(); if (fogLayer && Math.abs(draftFogOp.w) > 6 && Math.abs(draftFogOp.h) > 6) { recordAction('Brouillard'); fogLayer.fogOps.push({ ...draftFogOp }); syncPlayer(true); setStatus('Brouillard mis à jour'); } fogStart = null; draftFogOp = null; drawFog(); });
 
+function getSnap(obj) {
+  const grid = state.layers.find((l) => l.isGrid)?.grid;
+  if (!grid) return null;
+  const size = Number(grid.size) || 60;
+  if (grid.type !== 'hex') {
+    const cx = Math.floor(obj.x / size) * size, cy = Math.floor(obj.y / size) * size;
+    return { from: { x: obj.x, y: obj.y }, to: { x: cx, y: cy }, x: cx, y: cy };
+  }
+  const r = size / 2, h = Math.sqrt(3) * r;
+  const from = { x: obj.x + obj.width / 2, y: obj.y + obj.height / 2 };
+  const baseRow = Math.round(from.y / (1.5 * r));
+  let best = null;
+  for (let row = baseRow - 1; row <= baseRow + 1; row++) {
+    const shift = row % 2 ? h / 2 : 0;
+    const to = { x: Math.round((from.x - shift) / h) * h + shift, y: row * 1.5 * r };
+    const d = Math.hypot(to.x - from.x, to.y - from.y);
+    if (!best || d < best.d) best = { d, to };
+  }
+  return { from, to: best.to, x: best.to.x - obj.width / 2, y: best.to.y - obj.height / 2 };
+}
+function clearSnapMarkers() { stage.querySelectorAll('.snap-marker').forEach((m) => m.remove()); }
+function showSnapMarkers(snap) {
+  clearSnapMarkers();
+  [snap.from, snap.to].forEach((p) => { const m = document.createElement('div'); m.className = 'snap-marker'; m.style.left = p.x + 'px'; m.style.top = p.y + 'px'; stage.appendChild(m); });
+}
+
+let lastObjClick = { id: null, time: 0 };
 function renderCanvas() {
   const container = document.getElementById('objects-layer'); container.innerHTML = '';
   const totalLayers = state.layers.length;
@@ -1221,6 +1275,7 @@ function renderCanvas() {
     const baseZ = (totalLayers - lIdx) * 1000;
     (layer.objects || []).forEach((obj, oIdx) => {
       const el = document.createElement('div');
+      el.dataset.objId = obj.id;
       const isLocked = Boolean(obj.lockPosition || obj.lockSize);
       el.className = 'map-object' + (!IS_PLAYER_MODE && obj.id === state.selectedObjectId ? ' selected' : '') + (obj.lockSize ? ' size-locked' : '') + (obj.lockPosition ? ' pos-locked' : '') + (obj.shapeType === 'text' ? ' shape-text' : '');
       el.style.left = obj.x + 'px'; el.style.top = obj.y + 'px'; el.style.width = obj.width + 'px'; el.style.height = obj.height + 'px'; el.style.zIndex = baseZ + (layer.objects.length - oIdx);
@@ -1242,7 +1297,12 @@ function renderCanvas() {
         el.addEventListener('mousedown', (e) => {
           if (state.activeTool || e.button !== 0 || e.target === handle) return;
           e.stopPropagation();
-          selectObject(obj.id, layer.id, true);
+          const now = Date.now();
+          const isDouble = lastObjClick.id === obj.id && now - lastObjClick.time < 400;
+          lastObjClick = { id: isDouble ? null : obj.id, time: now };
+          selectObject(obj.id, layer.id, isDouble);
+          // selectObject redessine le canevas : il faut déplacer le nouvel élément
+          const liveEl = container.querySelector(`[data-obj-id="${obj.id}"]`);
           if (layer.locked || obj.lockPosition || isLocked) return;
           let recorded = false;
           const sx = e.clientX, sy = e.clientY, ox = obj.x, oy = obj.y;
@@ -1250,12 +1310,19 @@ function renderCanvas() {
             if (!recorded) { if (ev.clientX === sx && ev.clientY === sy) return; recordAction(`Déplacement ${obj.name}`); recorded = true; }
             obj.x = Math.round(ox + (ev.clientX - sx) / state.adminCamera.scale);
             obj.y = Math.round(oy + (ev.clientY - sy) / state.adminCamera.scale);
-            el.style.left = obj.x + 'px';
-            el.style.top = obj.y + 'px';
+            liveEl.style.left = obj.x + 'px';
+            liveEl.style.top = obj.y + 'px';
+            liveEl.style.opacity = '0.8';
+            const snap = obj.snapToGrid ? getSnap(obj) : null;
+            if (snap) showSnapMarkers(snap);
           };
           const onUp = () => {
             window.removeEventListener('mousemove', onMove);
             window.removeEventListener('mouseup', onUp);
+            clearSnapMarkers();
+            liveEl.style.opacity = '';
+            const snap = recorded && obj.snapToGrid ? getSnap(obj) : null;
+            if (snap) { obj.x = snap.x; obj.y = snap.y; liveEl.style.left = obj.x + 'px'; liveEl.style.top = obj.y + 'px'; }
             syncPlayer(true);
             setStatus(`${obj.name} déplacé`);
           };
@@ -1353,6 +1420,7 @@ function toggleObjectLock(objId, layerId) {
   const nextLocked = !(Boolean(obj.lockPosition) && Boolean(obj.lockSize));
   obj.lockPosition = nextLocked;
   obj.lockSize = nextLocked;
+  renderStatsWindows();
   renderLayers();
   renderCanvas();
   syncPlayer(true);
@@ -1364,15 +1432,24 @@ function deleteObjectFromCanvas(objId, layerId) { const layer = state.layers.fin
 function duplicateObjectOnLayer(objId, layerId) { const layer = state.layers.find((l) => l.id === layerId); const src = layer?.objects.find((o) => o.id === objId); if (!src) return; recordAction('Duplication objet'); const copy = { ...src, id: nextId('obj'), name: `${stripNumericSuffix(src.name)}_1`, x: src.x + 28, y: src.y + 28, lockPosition: false, lockSize: false, points: src.points ? src.points.map((p) => ({ ...p })) : undefined, stats: src.stats.map((s) => ({ key: s.key, value: s.value })) }; layer.objects.unshift(copy); selectObject(copy.id, layer.id, false); renderLayers(); renderCanvas(); syncPlayer(true); setStatus('Objet dupliqué'); }
 function renameLayer(layerId) { const layer = state.layers.find((l) => l.id === layerId); if (!layer) return; openRenameDialog('Renommer le calque', layer.name, (n) => { recordAction('Renommage calque'); layer.name = n; renderLayers(); renderPlayerConfig(); renderStatsWindows(); syncPlayer(true); }); }
 function duplicateLayer(layerId) {
-  const idx = state.layers.findIndex((l) => l.id === layerId); const src = state.layers[idx]; if (!src || isProtectedLayer(src)) return;
+  const idx = state.layers.findIndex((l) => l.id === layerId); const src = state.layers[idx]; if (!src) return;
+  if (src.isFog) {
+    recordAction('Duplication brouillard');
+    const base = src.name.replace(/_\d+$/, ''); let n = 1; while (state.layers.some((l) => l.name === `${base}_${n}`)) n++;
+    const fogCopy = { ...src, id: nextId('layer'), name: `${base}_${n}`, visible: true, locked: false, fogOps: [], objects: [] };
+    state.layers.splice(idx, 0, fogCopy); state.activeLayerId = fogCopy.id; state.selectedObjectId = null;
+    renderLayers(); renderCanvas(); openStatsWindow('layer', fogCopy.id); syncPlayer(true); setStatus(`${fogCopy.name} créé`);
+    return;
+  }
+  if (isProtectedLayer(src)) return;
   recordAction('Duplication calque');
-  const copy = { id: nextId('layer'), name: `${src.name}_1`, visible: src.visible, locked: src.locked, objectsCollapsed: false, objects: (src.objects || []).map((o) => ({ ...o, id: nextId('obj'), x: o.x + 24, y: o.y + 24, stats: (o.stats || []).map((s) => ({ key: s.key, value: s.value })) })) };
+  const copy = { id: nextId('layer'), name: `${src.name}_1`, visible: src.visible, locked: src.locked, objectsCollapsed: false, color: src.color, objects: (src.objects || []).map((o) => ({ ...o, id: nextId('obj'), x: o.x + 24, y: o.y + 24, stats: (o.stats || []).map((s) => ({ key: s.key, value: s.value })) })) };
   state.layers.splice(idx, 0, copy); state.activeLayerId = copy.id; state.playerConfig.layers[copy.id] = true; renderLayers(); renderCanvas(); renderPlayerConfig(); syncPlayer(true);
 }
 function deleteLayer(layerId) {
   const idx = state.layers.findIndex((l) => l.id === layerId);
   const target = state.layers[idx];
-  if (!target || isProtectedLayer(target)) { setStatus('Ce calque ne peut pas être supprimé'); return; }
+  if (!target || !isDeletableLayer(target)) { setStatus('Ce calque ne peut pas être supprimé'); return; }
   recordAction('Suppression calque');
   const removedObjIds = new Set((target.objects || []).map((o) => o.id));
   state.layers.splice(idx, 1);
@@ -1384,6 +1461,30 @@ function deleteLayer(layerId) {
   state.statsWindows = state.statsWindows.filter((w) => !((w.kind === 'object' && removedObjIds.has(w.id)) || (w.kind === 'layer' && w.id === layerId)));
   renderLayers(); renderCanvas(); renderPlayerConfig(); renderStatsWindows(); syncPlayer(true);
   setStatus(`Calque "${target.name}" supprimé`);
+}
+
+function paintLayerCard(card, layer) {
+  const c = layer.color;
+  card.style.borderColor = c || '';
+  card.style.background = c ? c + '26' : '';
+  card.style.boxShadow = c && layer.id === state.activeLayerId ? `0 0 0 2px ${c}` : '';
+  card.querySelectorAll('.obj-row').forEach((r) => {
+    const own = (layer.objects || []).find((o) => o.id === r.dataset.objId)?.uiColor;
+    const rc = own || c;
+    r.style.borderLeft = rc ? `3px solid ${rc}` : '';
+    r.style.background = own ? own + '40' : '';
+  });
+}
+function setLayerColor(layer, color) {
+  recordAction('Couleur calque');
+  if (color) layer.color = color; else delete layer.color;
+  renderLayers(); renderStatsWindows();
+}
+
+function setObjectColor(obj, color) {
+  recordAction('Couleur objet (calques)');
+  if (color) obj.uiColor = color; else delete obj.uiColor;
+  renderLayers(); renderStatsWindows();
 }
 
 function renderLayers() {
@@ -1408,7 +1509,7 @@ function renderLayers() {
           const fromIdx = fromLayer.objects.findIndex((o) => o.id === dragPayload.objId);
           const [moved] = fromLayer.objects.splice(fromIdx, 1); layer.objects.unshift(moved);
         }
-        dragPayload = null; renderLayers(); renderCanvas(); renderPlayerConfig(); syncPlayer(true);
+        dragPayload = null; renderLayers(); renderCanvas(); renderStatsWindows(); renderPlayerConfig(); syncPlayer(true);
       });
     }
     const row = document.createElement('div'); row.className = 'layer-row';
@@ -1417,9 +1518,10 @@ function renderLayers() {
       e.preventDefault(); e.stopPropagation();
       const items = [
         { label: 'Renommer', onClick: () => renameLayer(layer.id) },
-        { label: 'Dupliquer', disabled: isProt, onClick: () => duplicateLayer(layer.id) }
+        { label: 'Dupliquer', disabled: isProt && !layer.isFog, onClick: () => duplicateLayer(layer.id) }
       ];
-      if (!isProt) items.push({ label: 'Supprimer', onClick: () => deleteLayer(layer.id) });
+      if (layer.color) items.push({ label: 'Couleur par défaut', onClick: () => setLayerColor(layer, null) });
+      if (isDeletableLayer(layer)) items.push({ label: 'Supprimer', onClick: () => deleteLayer(layer.id) });
       openContextMenu(e.clientX, e.clientY, items);
     });
     if (!layer.isGrid && !layer.isFog && filteredObjs.length) {
@@ -1431,12 +1533,17 @@ function renderLayers() {
     const prefix = layer.isFog ? '☁ ' : (layer.isGrid ? '▦ ' : (layer.isBg ? '🖼 ' : '◫ '));
     const nameSpan = document.createElement('span'); nameSpan.className = 'row-name'; nameSpan.textContent = prefix + layer.name;
     const renBtn = document.createElement('button'); renBtn.className = 'icon-btn ren-btn'; renBtn.type = 'button'; renBtn.textContent = '✎'; renBtn.onclick = (e) => { e.stopPropagation(); renameLayer(layer.id); };
-    const dupBtn = document.createElement('button'); dupBtn.className = 'icon-btn dup-btn'; dupBtn.type = 'button'; dupBtn.textContent = '⧉'; dupBtn.disabled = isProt; dupBtn.onclick = (e) => { e.stopPropagation(); duplicateLayer(layer.id); };
+    const dupBtn = document.createElement('button'); dupBtn.className = 'icon-btn dup-btn'; dupBtn.type = 'button'; dupBtn.textContent = '⧉'; dupBtn.disabled = isProt && !layer.isFog; dupBtn.onclick = (e) => { e.stopPropagation(); duplicateLayer(layer.id); };
     const eyeBtn = document.createElement('button'); eyeBtn.className = 'icon-btn'; eyeBtn.type = 'button'; eyeBtn.textContent = layer.visible ? '👁' : '🚫'; eyeBtn.onclick = (e) => { e.stopPropagation(); recordAction('Visibilité calque'); layer.visible = !layer.visible; renderLayers(); renderCanvas(); syncPlayer(true); };
-    row.append(nameSpan, renBtn, dupBtn);
+    const colorInput = document.createElement('input'); colorInput.type = 'color'; colorInput.className = 'layer-color'; colorInput.title = 'Couleur du calque (clic droit sur le calque pour la retirer)'; colorInput.value = layer.color || '#384052';
+    let colorRecorded = false;
+    colorInput.onclick = (e) => e.stopPropagation();
+    // Pas de reconstruction pendant le choix, sinon le sélecteur de couleur se ferme
+    colorInput.oninput = () => { if (!colorRecorded) { recordAction('Couleur calque'); colorRecorded = true; } layer.color = colorInput.value; paintLayerCard(card, layer); renderStatsWindows(); };
+    row.append(colorInput, nameSpan, renBtn, dupBtn);
     if (!layer.isGrid && !layer.isFog) { const lockBtn = document.createElement('button'); lockBtn.className = 'icon-btn'; lockBtn.type = 'button'; lockBtn.textContent = layer.locked ? '🔒' : '🔓'; lockBtn.onclick = (e) => { e.stopPropagation(); layer.locked = !layer.locked; renderLayers(); drawFog(); }; row.append(lockBtn); }
     row.append(eyeBtn);
-    if (!isProt) {
+    if (isDeletableLayer(layer)) {
       const delLayerBtn = document.createElement('button'); delLayerBtn.className = 'icon-btn del-btn'; delLayerBtn.type = 'button'; delLayerBtn.title = 'Supprimer le calque'; delLayerBtn.textContent = '×';
       delLayerBtn.onclick = (e) => { e.stopPropagation(); deleteLayer(layer.id); };
       row.append(delLayerBtn);
@@ -1446,12 +1553,16 @@ function renderLayers() {
       const list = document.createElement('div'); list.className = 'obj-list' + (layer.objectsCollapsed ? ' collapsed' : '');
       filteredObjs.forEach((obj) => {
         const isObjLocked = Boolean(obj.lockPosition || obj.lockSize);
-        const oRow = document.createElement('div'); oRow.className = 'obj-row' + (obj.id === state.selectedObjectId ? ' selected' : ''); oRow.draggable = true;
+        const oRow = document.createElement('div'); oRow.className = 'obj-row' + (obj.id === state.selectedObjectId ? ' selected' : ''); oRow.draggable = true; oRow.dataset.objId = obj.id;
+        const objColor = document.createElement('input'); objColor.type = 'color'; objColor.className = 'layer-color'; objColor.title = "Couleur de l'objet dans les calques (clic droit pour la retirer)"; objColor.value = obj.uiColor || layer.color || '#384052';
+        let objColorRecorded = false;
+        objColor.onclick = (e) => e.stopPropagation();
+        objColor.oninput = () => { if (!objColorRecorded) { recordAction('Couleur objet (calques)'); objColorRecorded = true; } obj.uiColor = objColor.value; paintLayerCard(card, layer); renderStatsWindows(); };
         oRow.addEventListener('dragstart', (e) => { e.stopPropagation(); dragPayload = { kind: 'obj', objId: obj.id, fromLayerId: layer.id }; });
         oRow.addEventListener('dragover', (e) => e.preventDefault());
-        oRow.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); if (!dragPayload || dragPayload.kind !== 'obj' || dragPayload.objId === obj.id) return; recordAction('Ordre objet'); const fromLayer = state.layers.find((l) => l.id === dragPayload.fromLayerId); const fromIdx = fromLayer.objects.findIndex((o) => o.id === dragPayload.objId); const [moved] = fromLayer.objects.splice(fromIdx, 1); layer.objects.splice(layer.objects.indexOf(obj), 0, moved); dragPayload = null; renderLayers(); renderCanvas(); syncPlayer(true); });
+        oRow.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); if (!dragPayload || dragPayload.kind !== 'obj' || dragPayload.objId === obj.id) return; recordAction('Ordre objet'); const fromLayer = state.layers.find((l) => l.id === dragPayload.fromLayerId); const fromIdx = fromLayer.objects.findIndex((o) => o.id === dragPayload.objId); const [moved] = fromLayer.objects.splice(fromIdx, 1); layer.objects.splice(layer.objects.indexOf(obj), 0, moved); dragPayload = null; renderStatsWindows(); renderLayers(); renderCanvas(); syncPlayer(true); });
         oRow.addEventListener('click', (e) => { e.stopPropagation(); selectObject(obj.id, layer.id, true); });
-        oRow.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); openContextMenu(e.clientX, e.clientY, [{ label: 'Renommer', onClick: () => renameLayerObject(obj.id, layer.id) }, { label: 'Dupliquer', onClick: () => duplicateObjectOnLayer(obj.id, layer.id) }]); });
+        oRow.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); openContextMenu(e.clientX, e.clientY, [{ label: 'Renommer', onClick: () => renameLayerObject(obj.id, layer.id) }, { label: 'Dupliquer', onClick: () => duplicateObjectOnLayer(obj.id, layer.id) }, ...(obj.uiColor ? [{ label: 'Couleur par défaut', onClick: () => setObjectColor(obj, null) }] : [])]); });
         let thumb;
         if (obj.type === 'shape') { thumb = document.createElement('div'); thumb.className = 'obj-thumb'; thumb.textContent = obj.shapeType === 'text' ? 'T' : (obj.shapeType === 'circle' ? '◯' : (obj.shapeType === 'arrow' ? '➔' : '✎')); thumb.style.color = getStatValue(obj, 'Couleur', state.toolColor); }
         else { thumb = document.createElement(obj.type === 'video' ? 'video' : 'img'); thumb.className = 'obj-thumb'; thumb.src = obj.url; if (obj.type === 'video') thumb.muted = true; }
@@ -1465,10 +1576,11 @@ function renderLayers() {
         const oRen = document.createElement('button'); oRen.className = 'icon-btn ren-btn'; oRen.type = 'button'; oRen.textContent = '✎'; oRen.onclick = (e) => { e.stopPropagation(); renameLayerObject(obj.id, layer.id); };
         const dupBtn = document.createElement('button'); dupBtn.className = 'icon-btn dup-btn'; dupBtn.type = 'button'; dupBtn.textContent = '⧉'; dupBtn.onclick = (e) => { e.stopPropagation(); duplicateObjectOnLayer(obj.id, layer.id); };
         const delBtn = document.createElement('button'); delBtn.className = 'icon-btn del-btn'; delBtn.type = 'button'; delBtn.textContent = '×'; delBtn.onclick = (e) => { e.stopPropagation(); deleteObjectFromCanvas(obj.id, layer.id); };
-        oRow.append(thumb, oName, lockObjBtn, oRen, dupBtn, delBtn); list.appendChild(oRow);
+        oRow.append(objColor, thumb, oName, lockObjBtn, oRen, dupBtn, delBtn); list.appendChild(oRow);
       });
       card.appendChild(list);
     }
+    paintLayerCard(card, layer);
     tree.appendChild(card);
   });
 }
@@ -1498,9 +1610,8 @@ function openStatsWindow(kind, id) {
   const existing = state.statsWindows.find((w) => w.key === key);
   if (existing) {
     existing.collapsed = false;
+    existing.z = ++panelZ;
     renderStatsWindows();
-    const el = document.querySelector(`.stats-window[data-stats-key="${key}"]`);
-    if (el) bringPanelToFront(el);
     return;
   }
   const offset = (state.statsWindows.length % 6) * 28;
@@ -1529,7 +1640,8 @@ function renderStatsWindows() {
     panel.style.width = '365px';
     panel.style.left = win.x + 'px';
     panel.style.top = win.y + 'px';
-    panel.style.zIndex = String(++panelZ);
+    win.z = win.z || ++panelZ;
+    panel.style.zIndex = String(win.z);
 
     const header = document.createElement('div');
     header.className = 'panel-header';
@@ -1540,6 +1652,19 @@ function renderStatsWindows() {
     toggleBtn.className = 'toggle-btn'; toggleBtn.type = 'button'; toggleBtn.textContent = win.collapsed ? '+' : '−';
     const closeBtn = document.createElement('button');
     closeBtn.className = 'close-btn'; closeBtn.type = 'button'; closeBtn.title = 'Fermer'; closeBtn.textContent = '×';
+    if (win.kind === 'object') {
+      const found = findObject(win.id);
+      if (found) {
+        const { obj, layer } = found;
+        const mk = (icon, title, cls, onClick) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = icon; b.title = title; b.onclick = (e) => { e.stopPropagation(); onClick(); }; actions.appendChild(b); };
+        const locked = Boolean(obj.lockPosition || obj.lockSize);
+        mk('✎', 'Renommer', 'stat-ren', () => renameLayerObject(obj.id, layer.id));
+        mk('⧉', 'Dupliquer', 'stat-dup', () => duplicateObjectOnLayer(obj.id, layer.id));
+        mk(locked ? '🔒' : '🔓', locked ? 'Déverrouiller' : 'Verrouiller', 'stat-lock', () => { toggleObjectLock(obj.id, layer.id); });
+        const frameColor = obj.uiColor || layer.color;
+        if (frameColor) { panel.style.borderColor = frameColor; panel.style.borderWidth = '2px'; header.style.background = frameColor + '55'; }
+      }
+    }
     actions.append(toggleBtn, closeBtn);
     header.append(titleSpan, actions);
 
@@ -1553,7 +1678,7 @@ function renderStatsWindows() {
       if (layer.isFog) {
         if (layer.fogBlur === undefined) layer.fogBlur = 0;
         const fogOpacity = clampFogOpacity(layer.fogOpacity);
-        body.innerHTML = `<div class="field-row"><button class="btn ${layer.fogMode !== 'erase' ? 'active' : ''}" id="f-mode-add" style="flex:1;">Ajouter</button><button class="btn ${layer.fogMode === 'erase' ? 'active' : ''}" id="f-mode-erase" style="flex:1;">Gomme</button></div><label class="inline">Forme : <select id="f-tool"><option value="rect" ${layer.fogTool === 'rect' ? 'selected' : ''}>Rectangle</option><option value="ellipse" ${layer.fogTool === 'ellipse' ? 'selected' : ''}>Ellipse</option></select></label><span class="ctrl-label">Flou : <strong id="f-blur-val">${layer.fogBlur} px</strong></span><div class="ctrl-row"><button class="ctrl-btn" id="f-blur-dec" type="button">-</button><input id="f-blur" type="range" min="0" max="40" step="1" value="${layer.fogBlur}"><button class="ctrl-btn" id="f-blur-inc" type="button">+</button></div><span class="ctrl-label">Opacité : <strong id="f-opacity-val">${Math.round(fogOpacity * 100)}%</strong></span><div class="ctrl-row"><button class="ctrl-btn" id="f-opacity-dec" type="button">-</button><input id="f-opacity" type="range" min="0" max="1" step="0.05" value="${fogOpacity}"><button class="ctrl-btn" id="f-opacity-inc" type="button">+</button></div><label class="inline">Couleur : <input id="f-color" type="color" value="${layer.fogColor || '#000000'}"></label><div class="field-row"><button class="btn" id="f-undo" style="flex:1;">Annuler</button><button class="btn" id="f-clear" style="flex:1;">Vider</button></div>`;
+        body.innerHTML = `<div class="field-row"><button class="btn ${layer.fogMode !== 'erase' ? 'active' : ''}" id="f-mode-add" style="flex:1;">Ajouter</button><button class="btn ${layer.fogMode === 'erase' ? 'active' : ''}" id="f-mode-erase" style="flex:1;">Gomme</button></div><label class="inline">Forme : <select id="f-tool"><option value="rect" ${layer.fogTool === 'rect' ? 'selected' : ''}>Rectangle</option><option value="ellipse" ${layer.fogTool === 'ellipse' ? 'selected' : ''}>Ellipse</option></select></label><span class="ctrl-label">Flou : <strong id="f-blur-val">${layer.fogBlur} px</strong></span><div class="ctrl-row"><button class="ctrl-btn" id="f-blur-dec" type="button">-</button><input id="f-blur" type="range" min="0" max="40" step="1" value="${layer.fogBlur}"><button class="ctrl-btn" id="f-blur-inc" type="button">+</button></div><span class="ctrl-label">Opacité : <strong id="f-opacity-val">${Math.round(fogOpacity * 100)}%</strong></span><div class="ctrl-row"><button class="ctrl-btn" id="f-opacity-dec" type="button">-</button><input id="f-opacity" type="range" min="0" max="1" step="0.05" value="${fogOpacity}"><button class="ctrl-btn" id="f-opacity-inc" type="button">+</button></div><label class="inline">Couleur : <input id="f-color" type="color" value="${layer.fogColor || CANVAS_BG}"></label><button class="btn" id="f-canvas-color" type="button" style="width:100%;margin-bottom:6px;">Couleur du Canevas</button><div class="field-row"><button class="btn" id="f-undo" style="flex:1;">Annuler</button><button class="btn" id="f-clear" style="flex:1;">Vider</button></div>`;
         const blurInput = body.querySelector('#f-blur'), blurVal = body.querySelector('#f-blur-val');
         const setBlur = (v) => { layer.fogBlur = Math.max(0, Math.min(40, Number(v) || 0)); blurInput.value = layer.fogBlur; blurVal.textContent = `${layer.fogBlur} px`; drawFog(); syncPlayer(true); };
         blurInput.addEventListener('mousedown', (e) => e.stopPropagation());
@@ -1579,6 +1704,7 @@ function renderStatsWindows() {
         body.querySelector('#f-mode-erase').onclick = () => { layer.fogMode = 'erase'; renderStatsWindows(); };
         body.querySelector('#f-tool').onchange = (e) => { layer.fogTool = e.target.value; };
         body.querySelector('#f-color').oninput = (e) => { layer.fogColor = e.target.value; saveLastColor(e.target.value); drawFog(); syncPlayer(true); };
+        body.querySelector('#f-canvas-color').onclick = () => { recordAction('Couleur brouillard'); layer.fogColor = CANVAS_BG; drawFog(); syncPlayer(true); renderStatsWindows(); };
         body.querySelector('#f-undo').onclick = () => { recordAction('Annuler brouillard'); layer.fogOps.pop(); drawFog(); syncPlayer(true); };
         body.querySelector('#f-clear').onclick = () => { recordAction('Vider brouillard'); layer.fogOps = []; drawFog(); syncPlayer(true); };
       } else if (layer.isGrid) {
@@ -1604,6 +1730,12 @@ function renderStatsWindows() {
       const addChk = (label, prop, onChange) => { const lbl = document.createElement('label'); lbl.className = 'inline'; const chk = document.createElement('input'); chk.type = 'checkbox'; chk.checked = Boolean(targetObj[prop]); chk.onchange = () => { if (!isLibraryTarget) recordAction('Option objet'); targetObj[prop] = chk.checked; if (onChange) onChange(chk.checked); syncPlayer(true); }; lbl.append(chk, label); body.appendChild(lbl); };
       addChk("Afficher le nom sous l'Objet", 'showName', () => { if (!isLibraryTarget) renderCanvas(); });
       addChk('Déverouiller proportions', 'keepRatio');
+      if (!isLibraryTarget) {
+        const snapBtn = document.createElement('button'); snapBtn.type = 'button'; snapBtn.className = 'btn snap-btn' + (targetObj.snapToGrid ? ' active' : ''); snapBtn.style.width = '100%';
+        snapBtn.textContent = targetObj.snapToGrid ? '🧲 Verrouillé à la grille' : '🧲 Verrouiller à la grille';
+        snapBtn.onclick = () => { recordAction('Aimant grille'); targetObj.snapToGrid = !targetObj.snapToGrid; renderStatsWindows(); };
+        body.appendChild(snapBtn);
+      }
       body.appendChild(document.createElement('hr'));
       targetObj.stats.forEach((field, idx) => {
         const row = document.createElement('div'); row.className = 'field-row';
@@ -1641,8 +1773,8 @@ document.getElementById('new-layer-cancel').onclick = () => { box.style.display 
 function confirmNewLayer() {
   const name = inp.value.trim(); if (!name) return; recordAction('Nouveau calque');
   const layer = { id: nextId('layer'), name, visible: true, locked: false, objectsCollapsed: false, objects: [] };
-  const bgIdx = state.layers.findIndex((l) => l.isBg);
-  if (bgIdx >= 0) state.layers.splice(bgIdx, 0, layer); else state.layers.unshift(layer);
+  const gridIdx = state.layers.findIndex((l) => l.isGrid);
+  if (gridIdx >= 0) state.layers.splice(gridIdx, 0, layer); else state.layers.unshift(layer);
   state.activeLayerId = layer.id; state.playerConfig.layers[layer.id] = true; box.style.display = 'none'; renderLayers(); renderCanvas(); renderPlayerConfig(); syncPlayer(true);
 }
 document.getElementById('new-layer-ok').onclick = confirmNewLayer; inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') confirmNewLayer(); });
@@ -1683,6 +1815,42 @@ document.getElementById('btn-load').onclick = async () => {
   if (Array.isArray(parsed.folders) && window.vttAPI.scanFolders) { const scanned = await window.vttAPI.scanFolders(parsed.folders); state.folders = scanned.map((f) => ({ ...f, collapsed: false })); }
   hasSavedFile = true; updateAutoSaveUI(); renderMedia(); renderLibrary(); renderMapsMenu(); setStatus('Projet chargé');
 };
+
+async function handleExternalDrop(paths, clientX, clientY) {
+  const rect = stage.getBoundingClientRect();
+  const dropX = (clientX - rect.left) / state.adminCamera.scale, dropY = (clientY - rect.top) / state.adminCamera.scale;
+  const entries = await window.vttAPI.inspectPaths(paths);
+  let folders = 0, files = 0, offset = 0;
+  for (const entry of entries) {
+    if (entry.kind === 'folder') {
+      const existing = state.folders.find((f) => f.folder === entry.folder);
+      if (existing) { existing.files = entry.files; existing.collapsed = false; }
+      else state.folders.push({ folder: entry.folder, files: entry.files, collapsed: false });
+      folders++;
+      continue;
+    }
+    const size = await detectNaturalSize(entry.file);
+    const libItem = addMediaToLibrary(entry.file, state.selectedLibraryFolderId, null, size);
+    const usable = (l) => l && !l.isFog && !l.isGrid && !l.locked;
+    let layer = state.layers.find((l) => l.id === state.activeLayerId);
+    if (!usable(layer)) layer = state.layers.find((l) => usable(l) && !l.isBg);
+    if (layer) spawnObjectOnLayer(libItem, layer, dropX - size.width / 2 + offset, dropY - size.height / 2 + offset, libItem.id);
+    offset += 24; files++;
+  }
+  renderMedia(); renderLibrary();
+  setStatus(files || folders ? `Ajouté : ${files} fichier(s), ${folders} dossier(s)` : 'Aucun média compatible');
+}
+if (!IS_PLAYER_MODE) {
+  const isExternal = (e) => !dragPayload && Array.from(e.dataTransfer?.types || []).includes('Files');
+  window.addEventListener('dragend', () => { dragPayload = null; });
+  window.addEventListener('dragover', (e) => { if (!isExternal(e)) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; }, true);
+  window.addEventListener('drop', (e) => {
+    if (!isExternal(e)) return;
+    e.preventDefault(); e.stopPropagation();
+    const paths = Array.from(e.dataTransfer.files).map((f) => window.vttAPI.getPathForFile(f)).filter(Boolean);
+    handleExternalDrop(paths, e.clientX, e.clientY);
+  }, true);
+}
 
 if (!IS_PLAYER_MODE) {
   updateAutoSaveUI(); updateMapBadge(); updateHistoryButtons(); renderMedia(); renderLibrary(); renderLayers(); renderPlayerConfig(); renderCanvas(); renderMapsMenu(); syncPlayer(true);
