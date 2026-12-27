@@ -456,6 +456,9 @@ let worldWidth = 2400;
 let worldHeight = 1600;
 let uid = 1;
 let panelZ = 520;
+function reserveIds(json) {
+  for (const match of json.matchAll(/"(?:obj|layer|map|lib-item|lib-dir)-(\d+)"/g)) uid = Math.max(uid, Number(match[1]) + 1);
+}
 const nextId = (prefix) => `${prefix}-${uid++}`;
 
 const COLOR_STORAGE_KEY = 'vtt_last_color';
@@ -721,7 +724,7 @@ function createBlankMapWithName(customName) {
 }
 async function duplicateMap(mapId) {
   const src = state.maps.find((m) => m.id === mapId); if (!src) return;
-  if (mapId === state.currentMapId) unloadCurrentMapToStorage();
+  unloadCurrentMapToStorage();
   let raw = null;
   if (src.storageKey && window.vttAPI && typeof window.vttAPI.loadMapById === 'function') raw = await window.vttAPI.loadMapById(src.storageKey);
   if (!raw && MEMORY_MAP_STORE.has(src.id)) raw = MEMORY_MAP_STORE.get(src.id);
@@ -925,8 +928,8 @@ if (IS_PLAYER_MODE) {
       try { applyPlayerPayload(JSON.parse(e.newValue)); } catch (_) {}
     }
   });
-  if (window.vttAPI && typeof window.vttAPI.onPlayerState === 'function') {
-    window.vttAPI.onPlayerState((payload) => applyPlayerPayload(payload));
+  if (window.vttAPI && typeof window.vttAPI.onPlayerStateUpdate === 'function') {
+    window.vttAPI.onPlayerStateUpdate((payload) => applyPlayerPayload(payload));
   }
   try {
     const cached = localStorage.getItem('vtt_player_state');
@@ -1106,7 +1109,7 @@ function duplicateLibraryItem(itemId) { const src = state.library.items.find((it
 function renameLibraryFolder(folderId) { const folder = state.library.folders.find((f) => f.id === folderId); if (!folder) return; openRenameDialog('Renommer le dossier', folder.name, (n) => { folder.name = n; renderLibrary(); }); }
 function duplicateLibraryFolderRecursive(folderId, newParentId = null, isRoot = true) { const srcFolder = state.library.folders.find((f) => f.id === folderId); if (!srcFolder) return null; const copyFolder = { id: nextId('lib-dir'), name: isRoot ? getUniqueFolderName(stripNumericSuffix(srcFolder.name)) : srcFolder.name, parentId: isRoot ? srcFolder.parentId : newParentId, collapsed: false }; state.library.folders.push(copyFolder); state.library.items.filter((it) => it.folderId === folderId).forEach((it) => addMediaToLibrary(it, copyFolder.id, it.stats, { width: it.width, height: it.height }, stripNumericSuffix(it.name))); state.library.folders.filter((f) => f.parentId === folderId).forEach((ch) => duplicateLibraryFolderRecursive(ch.id, copyFolder.id, false)); return copyFolder; }
 function deleteLibraryItemAndInstances(itemId) { recordAction('Suppression bibliothèque'); state.library.items = state.library.items.filter((it) => it.id !== itemId); if (state.selectedLibraryItemId === itemId) state.selectedLibraryItemId = null; const removedIds = new Set(); state.layers.forEach((layer) => { layer.objects = (layer.objects || []).filter((obj) => { if (obj.libraryItemId === itemId) { removedIds.add(obj.id); return false; } return true; }); }); if (removedIds.has(state.selectedObjectId)) state.selectedObjectId = null; state.statsWindows = state.statsWindows.filter((w) => !((w.kind === 'library' && w.id === itemId) || (w.kind === 'object' && removedIds.has(w.id)))); renderLibrary(); renderLayers(); renderCanvas(); renderStatsWindows(); syncPlayer(true); }
-function deleteLibraryFolderRecursive(folderId) { state.library.folders.filter((f) => f.parentId === folderId).forEach((ch) => deleteLibraryFolderRecursive(ch.id)); const fallbackId = ensureLibraryFolderExists('lib-root'); state.library.items.forEach((it) => { if (it.folderId === folderId) it.folderId = fallbackId === folderId ? null : fallbackId; }); state.library.folders = state.library.folders.filter((f) => f.id !== folderId); if (!state.library.folders.length) state.library.folders.push({ id: 'lib-root', name: 'Général', parentId: null, collapsed: false }); if (state.selectedLibraryFolderId === folderId) state.selectedLibraryFolderId = state.library.folders[0].id; }
+function deleteLibraryFolderRecursive(folderId) { state.library.folders.filter((f) => f.parentId === folderId).forEach((ch) => deleteLibraryFolderRecursive(ch.id)); let fallback = state.library.folders.find((f) => f.id !== folderId); if (!fallback) { fallback = { id: nextId('lib-dir'), name: 'Général', parentId: null, collapsed: false }; state.library.folders.push(fallback); } state.library.items.forEach((it) => { if (it.folderId === folderId) it.folderId = fallback.id; }); state.library.folders = state.library.folders.filter((f) => f.id !== folderId); if (!state.library.folders.length) state.library.folders.push({ id: 'lib-root', name: 'Général', parentId: null, collapsed: false }); if (state.selectedLibraryFolderId === folderId) state.selectedLibraryFolderId = state.library.folders[0].id; }
 
 let dragPayload = null;
 function renderLibrary() {
@@ -1241,9 +1244,10 @@ function renderCanvas() {
           e.stopPropagation();
           selectObject(obj.id, layer.id, true);
           if (layer.locked || obj.lockPosition || isLocked) return;
-          recordAction(`Déplacement ${obj.name}`);
+          let recorded = false;
           const sx = e.clientX, sy = e.clientY, ox = obj.x, oy = obj.y;
           const onMove = (ev) => {
+            if (!recorded) { if (ev.clientX === sx && ev.clientY === sy) return; recordAction(`Déplacement ${obj.name}`); recorded = true; }
             obj.x = Math.round(ox + (ev.clientX - sx) / state.adminCamera.scale);
             obj.y = Math.round(oy + (ev.clientY - sy) / state.adminCamera.scale);
             el.style.left = obj.x + 'px';
@@ -1445,7 +1449,7 @@ function renderLayers() {
         const oRow = document.createElement('div'); oRow.className = 'obj-row' + (obj.id === state.selectedObjectId ? ' selected' : ''); oRow.draggable = true;
         oRow.addEventListener('dragstart', (e) => { e.stopPropagation(); dragPayload = { kind: 'obj', objId: obj.id, fromLayerId: layer.id }; });
         oRow.addEventListener('dragover', (e) => e.preventDefault());
-        oRow.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); if (!dragPayload || dragPayload.kind !== 'obj') return; recordAction('Ordre objet'); const fromLayer = state.layers.find((l) => l.id === dragPayload.fromLayerId); const fromIdx = fromLayer.objects.findIndex((o) => o.id === dragPayload.objId); const [moved] = fromLayer.objects.splice(fromIdx, 1); layer.objects.splice(layer.objects.indexOf(obj), 0, moved); dragPayload = null; renderLayers(); renderCanvas(); syncPlayer(true); });
+        oRow.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); if (!dragPayload || dragPayload.kind !== 'obj' || dragPayload.objId === obj.id) return; recordAction('Ordre objet'); const fromLayer = state.layers.find((l) => l.id === dragPayload.fromLayerId); const fromIdx = fromLayer.objects.findIndex((o) => o.id === dragPayload.objId); const [moved] = fromLayer.objects.splice(fromIdx, 1); layer.objects.splice(layer.objects.indexOf(obj), 0, moved); dragPayload = null; renderLayers(); renderCanvas(); syncPlayer(true); });
         oRow.addEventListener('click', (e) => { e.stopPropagation(); selectObject(obj.id, layer.id, true); });
         oRow.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); openContextMenu(e.clientX, e.clientY, [{ label: 'Renommer', onClick: () => renameLayerObject(obj.id, layer.id) }, { label: 'Dupliquer', onClick: () => duplicateObjectOnLayer(obj.id, layer.id) }]); });
         let thumb;
@@ -1644,13 +1648,14 @@ function confirmNewLayer() {
 document.getElementById('new-layer-ok').onclick = confirmNewLayer; inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') confirmNewLayer(); });
 
 async function performSave(isAuto = false) {
-  globalMenu.classList.remove('open'); unloadCurrentMapToStorage();
+  globalMenu.classList.remove('open');
+  const current = getCurrentMapMeta();
+  if (current) { current.world = { width: worldWidth, height: worldHeight }; MEMORY_MAP_STORE.set(current.id, JSON.stringify(serializeCurrentMapPayload())); }
   const mapsExport = state.maps.map((m) => {
     let payload = null; if (MEMORY_MAP_STORE.has(m.id)) { try { payload = JSON.parse(MEMORY_MAP_STORE.get(m.id)); } catch (_) { payload = null; } }
     return { id: m.id, name: m.name, world: payload?.world || m.world || { width: 2400, height: 1600 }, layers: payload?.layers || [], playerConfig: payload?.playerConfig || { showGrid: true, showFog: true, showNames: true, layers: {} } };
   });
-  const ok = await window.vttAPI.saveMap(JSON.stringify({ currentMapId: state.currentMapId, folders: state.folders.map((f) => f.folder), library: state.library, maps: mapsExport }, null, 2));
-  await loadMapIntoMemory(state.currentMapId);
+  const ok = await window.vttAPI.saveMap(JSON.stringify({ currentMapId: state.currentMapId, folders: state.folders.map((f) => f.folder), library: state.library, maps: mapsExport }, null, 2), isAuto);
   if (ok) { hasSavedFile = true; updateAutoSaveUI(); setStatus(isAuto ? 'Sauvegarde auto effectuée' : 'Projet sauvegardé'); return true; }
   if (isAuto) { hasSavedFile = false; updateAutoSaveUI(); setStatus('Sauvegarde auto désactivée (échec)'); }
   return false;
@@ -1668,6 +1673,7 @@ document.getElementById('btn-add-folder').onclick = async () => { const res = aw
 document.getElementById('btn-save').onclick = () => performSave(false);
 document.getElementById('btn-load').onclick = async () => {
   globalMenu.classList.remove('open'); const data = await window.vttAPI.loadMap(); if (!data) return; const parsed = JSON.parse(data);
+  reserveIds(data);
   if (parsed.library && Array.isArray(parsed.library.folders) && Array.isArray(parsed.library.items)) { state.library = parsed.library; state.selectedLibraryFolderId = ensureLibraryFolderExists(state.library.folders[0]?.id || 'lib-root'); state.selectedLibraryItemId = null; }
   if (Array.isArray(parsed.maps) && parsed.maps.length) {
     MEMORY_MAP_STORE.clear(); mapHistory.clear();

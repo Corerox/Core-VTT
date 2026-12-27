@@ -1,18 +1,17 @@
-const { app, BrowserWindow, ipcMain, dialog, pathToFileURL } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { pathToFileURL } = require('url');
 const path = require('path');
 const fs = require('fs');
 
 let adminWin = null;
 let playerWin = null;
+let currentFilePath = null;
 
 const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.bmp']);
 const VIDEO_EXT = new Set(['.mp4', '.webm', '.mov', '.ogg']);
 
 function toFileUrl(filePath) {
-  if (typeof pathToFileURL === 'function') {
-    return pathToFileURL(filePath).href;
-  }
-  return 'file:///' + encodeURI(filePath.replace(/\\/g, '/'));
+  return pathToFileURL(filePath).href;
 }
 
 function scanFolder(folder) {
@@ -132,13 +131,22 @@ ipcMain.handle('scan-folders', async (_evt, folders) => {
   return unique.map(scanFolder);
 });
 
-ipcMain.handle('save-map', async (_evt, jsonData) => {
+ipcMain.handle('save-map', async (_evt, jsonData, isAuto) => {
+  if (isAuto && currentFilePath) {
+    try {
+      fs.writeFileSync(currentFilePath, jsonData, 'utf-8');
+      return true;
+    } catch {
+      return false;
+    }
+  }
   const res = await dialog.showSaveDialog(adminWin || undefined, {
-    defaultPath: 'carte-vtt.json',
+    defaultPath: currentFilePath || 'carte-vtt.json',
     filters: [{ name: 'Carte VTT', extensions: ['json'] }]
   });
   if (res.canceled || !res.filePath) return false;
   fs.writeFileSync(res.filePath, jsonData, 'utf-8');
+  currentFilePath = res.filePath;
   return true;
 });
 
@@ -148,7 +156,15 @@ ipcMain.handle('load-map', async () => {
     filters: [{ name: 'Carte VTT', extensions: ['json'] }]
   });
   if (res.canceled || !res.filePaths.length) return null;
-  return fs.readFileSync(res.filePaths[0], 'utf-8');
+  const data = fs.readFileSync(res.filePaths[0], 'utf-8');
+  try {
+    JSON.parse(data);
+  } catch {
+    dialog.showErrorBox('Fichier invalide', "Ce fichier n'est pas un JSON valide.");
+    return null;
+  }
+  currentFilePath = res.filePaths[0];
+  return data;
 });
 
 ipcMain.handle('open-player-window', () => {

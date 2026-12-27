@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('vttAPI', {
   selectFolder: () => ipcRenderer.invoke('select-folder'),
   scanFolders: (folders) => ipcRenderer.invoke('scan-folders', folders),
-  saveMap: (jsonData) => ipcRenderer.invoke('save-map', jsonData),
+  saveMap: (jsonData, isAuto) => ipcRenderer.invoke('save-map', jsonData, isAuto),
   loadMap: () => ipcRenderer.invoke('load-map'),
   openPlayerWindow: () => ipcRenderer.invoke('open-player-window'),
   syncPlayerState: (payload) => ipcRenderer.send('sync-player-state', payload),
