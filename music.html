@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="UTF-8"><title>Core-VTT - Musique</title>
+<style>
+:root{--bg:#14171d;--border:#384052;--accent:#4f8cff;--text:#e8ecf4;--muted:#98a2b3}
+*{box-sizing:border-box;user-select:none}
+body{margin:0;background:var(--bg);color:var(--text);font:13px system-ui,sans-serif;height:100vh;display:flex;flex-direction:column;padding:8px;gap:8px}
+h1{margin:0;font-size:14px}
+button,input{background:#2b3242;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-size:12px}
+input{user-select:text;min-width:0}button{cursor:pointer}button.on{background:var(--accent)}
+.row{display:flex;gap:6px;align-items:center}.row>.grow{flex:1}
+#yt,#media{width:100%;height:220px;min-height:220px;border:0;background:#000;border-radius:6px}
+#tree{flex:1;overflow:auto;border-radius:6px}.drag-over{outline:1px dashed var(--accent)}
+.lib-folder{border:1px solid var(--border);border-radius:6px;margin-bottom:6px;background:#181d27}
+.lib-folder-hdr{display:flex;align-items:center;gap:4px;padding:5px 7px;background:#222835;cursor:pointer;font-weight:600;font-size:12px}
+.lib-folder.collapsed>.lib-folder-children{display:none}
+.lib-folder-children{padding:5px 6px 6px 14px;border-left:1px dashed var(--border);display:flex;flex-direction:column;gap:4px}
+.lib-item{display:flex;align-items:center;gap:4px;padding:4px 6px;border-radius:4px;background:#141820;cursor:pointer;font-size:12px;border:1px solid transparent}
+.lib-item.selected{border-color:var(--accent);background:rgba(79,140,255,.16)}
+.name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.icon{background:none;border:0;padding:0 4px;color:var(--muted)}
+#props,#dlg{display:none}#dlg{position:fixed;inset:0;background:#000a;align-items:center;justify-content:center}
+#dlg>div{background:#202633;padding:12px;border-radius:8px;display:flex;gap:6px}
+#msg{color:var(--muted);min-height:16px}
+</style></head><body>
+<h1>Musique</h1>
+<iframe id="yt" style="display:none" allow="autoplay; encrypted-media"></iframe>
+<video id="media" controls></video>
+<div class="row"><button id="prev">⏮</button><button id="play">⏯</button><button id="next">⏭</button><button id="stop">⏹</button><span id="now" class="name"></span></div>
+<div id="msg"></div>
+<div class="row" id="props"><span>Volume</span><input id="vol" type="range" min="0" max="100" class="grow"><label><input id="loop" type="checkbox"> Boucle</label></div>
+<div class="row"><input id="link" class="grow" placeholder="Lien YouTube ou lien direct audio/vidéo"><button id="addLink">Ajouter</button><button id="addFiles">Fichiers…</button></div>
+<div class="row"><button id="addFolder">+ Dossier</button><button id="addSub">+ Sous-dossier</button><input id="search" class="grow" placeholder="Rechercher"></div>
+<div id="tree"></div>
+<div id="dlg"><div><input id="dlgInput"><button id="dlgOk">OK</button><button id="dlgNo">Annuler</button></div></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const api = window.vttAPI;
+const newId = () => 'mus-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+let data, selFolder = 'mus-root', current = null, drag = null, ytReady = false, pending = null;
+const item = (id) => data.items.find((i) => i.id === id);
+const folder = (id) => data.folders.find((f) => f.id === id);
+const save = () => { render(); api.updateMusic(data); };
+const say = (t) => { $('msg').textContent = t; };
+function ask(value, done) {
+  $('dlg').style.display = 'flex'; $('dlgInput').value = value; $('dlgInput').select();
+  const close = () => { $('dlg').style.display = 'none'; };
+  $('dlgOk').onclick = () => { const v = $('dlgInput').value.trim(); close(); if (v) done(v); };
+  $('dlgNo').onclick = close;
+  $('dlgInput').onkeydown = (e) => { if (e.key === 'Enter') $('dlgOk').click(); if (e.key === 'Escape') close(); };
+}
+function youtubeId(url) {
+  try {
+    const u = new URL(url); const host = u.hostname.replace(/^(www|m|music)\./, '');
+    let id = null;
+    if (host === 'youtu.be') id = u.pathname.slice(1);
+    else if (host === 'youtube.com') id = u.searchParams.get('v') || (u.pathname.match(/^\/(?:shorts|embed|live)\/([^/]+)/) || [])[1];
+    return /^[\w-]{11}$/.test(id || '') ? id : null;
+  } catch { return null; }
+}
+const target = () => (folder(selFolder) ? selFolder : data.folders[0].id);
+function add(props, folderId = target()) {
+  data.items.push({ id: newId(), folderId, volume: 80, loop: false, ...props });
+}
+const yt = (msg) => $('yt').contentWindow.postMessage(msg, '*');
+function stop() { $('media').pause(); $('media').removeAttribute('src'); $('media').load(); if (ytReady) yt({ cmd: 'stop' }); pending = null; current = null; $('now').textContent = ''; }
+function play(id) {
+  const it = item(id); if (!it) return;
+  stop(); current = id; say(''); $('now').textContent = it.name;
+  const isYt = it.type === 'youtube';
+  $('yt').style.display = isYt ? '' : 'none'; $('media').style.display = isYt ? 'none' : '';
+  if (isYt) {
+    const msg = { cmd: 'load', videoId: it.videoId, volume: it.volume };
+    if (ytReady) yt(msg); else { pending = msg; say('Chargement du lecteur YouTube… (Internet requis)'); }
+  } else {
+    const m = $('media'); m.src = it.url; m.volume = it.volume / 100; m.loop = it.loop;
+    m.play().catch(() => say('Lecture impossible : fichier introuvable ou format non pris en charge'));
+  }
+  render();
+}
+function step(dir) {
+  const it = item(current); if (!it) return;
+  const list = data.items.filter((i) => i.folderId === it.folderId);
+  play(list[(list.indexOf(it) + dir + list.length) % list.length].id);
+}
+const ended = () => { const it = item(current); if (!it) return; if (it.loop) play(it.id); else step(1); };
+$('media').onended = ended;
+window.addEventListener('message', (e) => {
+  if (e.source !== $('yt').contentWindow) return;
+  const m = e.data || {};
+  if (m.event === 'ready') { ytReady = true; if (pending) { yt(pending); pending = null; } say(''); }
+  if (m.event === 'ended') ended();
+  if (m.event === 'error') say(`YouTube refuse cette vidéo (erreur ${m.code})`);
+  if (m.event === 'title') { const it = item(current); if (it && it.autoName && m.title) { it.name = m.title; delete it.autoName; $('now').textContent = it.name; save(); } }
+});
+function removeFolder(id) {
+  data.folders.filter((f) => f.parentId === id).forEach((f) => removeFolder(f.id));
+  if (data.items.some((i) => i.id === current && i.folderId === id)) stop();
+  data.items = data.items.filter((i) => i.folderId !== id);
+  data.folders = data.folders.filter((f) => f.id !== id);
+  if (!data.folders.length) data.folders.push({ id: 'mus-root', name: 'Général', parentId: null });
+}
+function copyFolder(id, parentId) {
+  const src = folder(id); const copy = { ...src, id: newId(), parentId, name: parentId === src.parentId ? src.name + ' copie' : src.name };
+  const subs = data.folders.filter((f) => f.parentId === id);
+  data.folders.push(copy);
+  data.items.filter((i) => i.folderId === id).forEach((i) => data.items.push({ ...i, id: newId(), folderId: copy.id }));
+  subs.forEach((f) => copyFolder(f.id, copy.id));
+}
+const inside = (id, ancestor) => { for (let f = folder(id); f; f = folder(f.parentId)) if (f.id === ancestor) return true; return false; };
+function btn(text, title, fn) { const b = document.createElement('button'); b.className = 'icon'; b.textContent = text; b.title = title; b.onclick = (e) => { e.stopPropagation(); fn(); }; return b; }
+function label(text) { const s = document.createElement('span'); s.className = 'name'; s.textContent = text; return s; }
+function render() {
+  const q = $('search').value.trim().toLowerCase();
+  const match = (t) => !q || t.toLowerCase().includes(q);
+  const visible = (f) => match(f.name) || data.items.some((i) => i.folderId === f.id && match(i.name)) || data.folders.some((c) => c.parentId === f.id && visible(c));
+  const node = (f) => {
+    const box = document.createElement('div'); box.className = 'lib-folder' + (f.collapsed && !q ? ' collapsed' : '');
+    const hdr = document.createElement('div'); hdr.className = 'lib-folder-hdr'; hdr.draggable = true;
+    if (selFolder === f.id) hdr.style.outline = '1px solid var(--accent)';
+    hdr.onclick = () => { selFolder = f.id; render(); };
+    const rename = () => ask(f.name, (n) => { f.name = n; save(); });
+    hdr.append(btn(f.collapsed ? '▸' : '▾', 'Replier', () => { f.collapsed = !f.collapsed; save(); }), label('📁 ' + f.name),
+      btn('✎', 'Renommer', rename), btn('⧉', 'Dupliquer', () => { copyFolder(f.id, f.parentId); save(); }), btn('×', 'Supprimer', () => { removeFolder(f.id); save(); }));
+    hdr.ondragstart = () => { drag = { folder: f.id }; };
+    hdr.ondragover = (e) => { if (!drag) return; e.preventDefault(); box.classList.add('drag-over'); };
+    hdr.ondragleave = () => box.classList.remove('drag-over');
+    hdr.ondrop = (e) => {
+      if (!drag) return; e.preventDefault(); e.stopPropagation();
+      if (drag.item) item(drag.item).folderId = f.id;
+      else if (!inside(f.id, drag.folder)) folder(drag.folder).parentId = f.id;
+      drag = null; save();
+    };
+    const kids = document.createElement('div'); kids.className = 'lib-folder-children';
+    data.folders.filter((c) => c.parentId === f.id && visible(c)).forEach((c) => kids.appendChild(node(c)));
+    data.items.filter((i) => i.folderId === f.id && match(i.name)).forEach((i) => {
+      const row = document.createElement('div'); row.className = 'lib-item' + (i.id === current ? ' selected' : ''); row.draggable = true;
+      row.onclick = () => play(i.id);
+      row.ondragstart = () => { drag = { item: i.id }; };
+      row.append(document.createTextNode(i.type === 'youtube' ? '▶️' : '🎵'), label(i.name),
+        btn('✎', 'Renommer', () => ask(i.name, (n) => { i.name = n; delete i.autoName; save(); })),
+        btn('⧉', 'Dupliquer', () => { data.items.push({ ...i, id: newId(), name: i.name + ' copie' }); save(); }),
+        btn('×', 'Supprimer', () => { if (i.id === current) stop(); data.items = data.items.filter((x) => x !== i); save(); }));
+      kids.appendChild(row);
+    });
+    box.append(hdr, kids); return box;
+  };
+  const tree = $('tree'); tree.replaceChildren(...data.folders.filter((f) => !f.parentId && visible(f)).map(node));
+  const it = item(current);
+  $('props').style.display = it ? 'flex' : 'none';
+  if (it) { $('vol').value = it.volume; $('loop').checked = it.loop; }
+}
+$('vol').oninput = () => { const it = item(current); it.volume = Number($('vol').value); $('media').volume = it.volume / 100; if (it.type === 'youtube') yt({ cmd: 'volume', volume: it.volume }); };
+$('vol').onchange = () => api.updateMusic(data);
+$('loop').onchange = () => { const it = item(current); it.loop = $('loop').checked; $('media').loop = it.loop; api.updateMusic(data); };
+$('play').onclick = () => { if (!current) return; if (item(current).type === 'youtube') yt({ cmd: 'toggle' }); else if ($('media').paused) $('media').play(); else $('media').pause(); };
+$('stop').onclick = () => { stop(); render(); };
+$('prev').onclick = () => step(-1);
+$('next').onclick = () => step(1);
+$('search').oninput = render;
+$('addFolder').onclick = () => ask('Nouvelle playlist', (name) => { const f = { id: newId(), name, parentId: null }; data.folders.push(f); selFolder = f.id; save(); });
+$('addSub').onclick = () => ask('Sous-dossier', (name) => { const f = { id: newId(), name, parentId: target() }; folder(f.parentId).collapsed = false; data.folders.push(f); selFolder = f.id; save(); });
+$('addLink').onclick = () => {
+  const url = $('link').value.trim(); const videoId = youtubeId(url);
+  if (videoId) add({ type: 'youtube', videoId, link: url, name: 'Vidéo YouTube ' + videoId, autoName: true });
+  else if (/^https?:\/\/.+\.(mp3|ogg|wav|m4a|aac|flac|mp4|webm)(\?.*)?$/i.test(url)) add({ type: 'file', url, name: decodeURIComponent(url.split('?')[0].split('/').pop()) });
+  else return say('Lien non reconnu (vidéo YouTube ou lien direct vers un fichier)');
+  $('link').value = ''; say(''); save();
+};
+function importTree(node, parentId) {
+  if (node.files) {
+    const f = { id: newId(), name: node.name, parentId };
+    data.folders.push(f); node.files.forEach((n) => importTree(n, f.id));
+  } else add({ type: 'file', name: node.name, url: node.url, mediaPath: node.path }, parentId);
+}
+$('addFiles').onclick = async () => { (await api.pickMusic()).forEach((n) => importTree(n, target())); save(); };
+window.addEventListener('dragend', () => { drag = null; });
+window.addEventListener('mousedown', () => { drag = null; }, true);
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', async (e) => {
+  e.preventDefault(); if (drag || !e.dataTransfer.files.length) return;
+  const paths = Array.from(e.dataTransfer.files).map((f) => api.getPathForFile(f)).filter(Boolean);
+  const nodes = await api.inspectMusic(paths);
+  nodes.forEach((n) => importTree(n, n.files ? null : target())); save();
+});
+const empty = () => ({ folders: [{ id: 'mus-root', name: 'Général', parentId: null }], items: [] });
+const use = (d) => { stop(); data = d && d.folders?.length ? d : empty(); render(); };
+api.onMusicData(use);
+api.getMusic().then(({ music, playerUrl }) => { $('yt').src = playerUrl; use(music); });
+</script></body></html>

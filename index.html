@@ -55,6 +55,13 @@
   }
   #current-map-badge:hover { background: #2f384c; }
   #status-msg { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; }
+  #topbar #btn-player-map { background: #1f7a3a; border-color: #35b85c; color: #fff; font-weight: 600; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+  .eye-btn { color: #1f6b2a; display: inline-flex; align-items: center; }
+  .icon-btn.eye-btn.on, .icon-btn.eye-btn.on:hover { color: #39ff14; }
+  #project-name { width: 100%; max-width: 320px; text-align: center; font-weight: 700; font-size: 14px; color: inherit; background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 4px 8px; text-overflow: ellipsis; }
+  #project-name:hover, #project-name:focus { border-color: #384052; background: rgba(0, 0, 0, 0.25); outline: none; }
+  #canvas-menu.open { display: flex; flex-direction: column; gap: 8px; padding: 10px; align-items: center; }
+  #canvas-menu button { background: #2b3242; color: inherit; border: 1px solid #384052; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
   .history-btn { padding: 3px 6px !important; font-size: 13px !important; line-height: 1; }
 
   .dropdown-wrap { position: relative; }
@@ -289,21 +296,17 @@
       <button id="btn-global" type="button">Global ▾</button>
     </div>
     <button id="btn-tools" type="button">Outils ▾</button>
-    <button id="btn-open-player" type="button">Joueur</button>
+    <button id="btn-canvas" type="button">Canevas ▾</button>
+    <button id="btn-open-player" type="button">Fenêtre Joueur</button>
+    <button id="btn-music" type="button">Musique</button>
   </div>
 
   <div id="topbar-center">
-    <div class="canvas-size-group">
-      <span class="canvas-size-label">Taille Canevas</span>
-      <button id="btn-shrink-world" type="button" title="Réduire la zone de travail">-</button>
-      <button id="btn-expand-world" type="button" title="Agrandir la zone de travail">+</button>
-    </div>
-    <span id="world-indicator">2400×1600</span>
-    <button id="btn-reset-zoom" type="button">Reset Zoom</button>
-    <span id="zoom-indicator">100%</span>
+    <input id="project-name" type="text" value="Nom du Projet" maxlength="80" spellcheck="false" title="Cliquer pour renommer le projet">
   </div>
 
   <div id="topbar-right">
+    <button id="btn-player-map" type="button" style="display:none;" title="Carte affichée aux joueurs">Carte Joueur ▾</button>
     <div class="dropdown-wrap">
       <span id="current-map-badge" title="Cliquer pour gérer les cartes">Carte 1</span>
     </div>
@@ -316,9 +319,10 @@
 <div id="global-menu" class="dropdown-menu">
   <button id="btn-load" class="ctx-item" type="button">Ouvrir</button>
   <button id="btn-save" class="ctx-item" type="button">Sauver</button>
+  <button id="btn-export" class="ctx-item" type="button">Sauvegarder tout le projet</button>
   <div class="dropdown-sep"></div>
   <div class="autosave-row">
-    <label id="autosave-label" class="autosave-toggle disabled" title="Nécessite d'avoir ouvert ou sauvegardé un fichier">
+    <label id="autosave-label" class="autosave-toggle disabled" title="Enregistre le projet à intervalle régulier">
       <input id="chk-autosave" type="checkbox" disabled />
       <span>Sauvegarde auto</span>
     </label>
@@ -330,9 +334,22 @@
   </div>
 </div>
 
+<div id="canvas-menu" class="dropdown-menu">
+    <div class="canvas-size-group">
+      <span class="canvas-size-label">Taille Canevas</span>
+      <button id="btn-shrink-world" type="button" title="Réduire la zone de travail">-</button>
+      <button id="btn-expand-world" type="button" title="Agrandir la zone de travail">+</button>
+    </div>
+    <span id="world-indicator">2400×1600</span>
+    <button id="btn-reset-zoom" type="button">Reset Zoom</button>
+    <span id="zoom-indicator">100%</span>
+</div>
+
 <div id="tools-menu" class="dropdown-menu">
   <button id="btn-draw" class="ctx-item" type="button">Dessin</button>
 </div>
+
+<div id="player-map-menu" class="dropdown-menu"></div>
 
 <div id="maps-menu" class="dropdown-menu">
   <div id="maps-menu-hdr">
@@ -382,7 +399,7 @@
 </div>
 
 <div class="panel" id="panel-media" style="top: 60px; left: 16px; height: 310px; z-index: 501;">
-  <div class="panel-header"><span>Média</span><div class="panel-header-actions"><button class="toggle-btn" type="button">−</button></div></div>
+  <div class="panel-header"><span>Média Importés</span><div class="panel-header-actions"><button class="toggle-btn" type="button">−</button></div></div>
   <div class="panel-body">
     <div class="media-toolbar">
       <button class="btn btn-primary" id="btn-add-folder" style="flex:1;" type="button">+ Dossier</button>
@@ -569,6 +586,9 @@ const state = {
   selectedLibraryItemId: null,
   maps: [{ id: nextId('map'), name: 'Carte 1', world: { width: 2400, height: 1600 }, storageKey: null }],
   currentMapId: null,
+  playerMapId: null,
+  projectName: 'Nom du Projet',
+  music: null,
   layers: initialBlank.layers,
   playerConfig: initialBlank.playerConfig,
   activeLayerId: initialBlank.layers.find((l) => !isProtectedLayer(l))?.id || 'layer-bg',
@@ -595,11 +615,10 @@ let autoSaveTimer = null;
 
 function updateAutoSaveUI() {
   if (!hasSavedFile) autoSaveEnabled = false;
-  chkAutoSave.disabled = !hasSavedFile;
-  chkAutoSave.checked = autoSaveEnabled && hasSavedFile;
-  autoSaveLabel.classList.toggle('disabled', !hasSavedFile);
+  chkAutoSave.disabled = false;
+  chkAutoSave.checked = autoSaveEnabled;
+  autoSaveLabel.classList.remove('disabled');
   autoSaveVal.textContent = `${autoSaveMinutes} min`;
-  restartAutoSaveTimer();
 }
 function restartAutoSaveTimer() {
   clearInterval(autoSaveTimer);
@@ -607,14 +626,17 @@ function restartAutoSaveTimer() {
   if (!autoSaveEnabled || !hasSavedFile) return;
   autoSaveTimer = setInterval(() => { performSave(true); }, autoSaveMinutes * 60 * 1000);
 }
-chkAutoSave.onchange = () => {
-  if (!hasSavedFile) { chkAutoSave.checked = false; return; }
-  autoSaveEnabled = chkAutoSave.checked;
+chkAutoSave.onchange = async () => {
+  // Sans fichier connu, on en demande un avant d'activer
+  const wanted = chkAutoSave.checked;
+  if (wanted && !hasSavedFile && !(await performSave(false))) { chkAutoSave.checked = false; return; }
+  autoSaveEnabled = wanted;
+  chkAutoSave.checked = wanted;
   restartAutoSaveTimer();
   setStatus(autoSaveEnabled ? `Sauvegarde auto : ${autoSaveMinutes} min` : 'Sauvegarde auto désactivée');
 };
-document.getElementById('autosave-dec').onclick = () => { autoSaveMinutes = Math.max(1, autoSaveMinutes - 1); updateAutoSaveUI(); };
-document.getElementById('autosave-inc').onclick = () => { autoSaveMinutes = Math.min(60, autoSaveMinutes + 1); updateAutoSaveUI(); };
+document.getElementById('autosave-dec').onclick = () => { autoSaveMinutes = Math.max(1, autoSaveMinutes - 1); updateAutoSaveUI(); restartAutoSaveTimer(); };
+document.getElementById('autosave-inc').onclick = () => { autoSaveMinutes = Math.min(60, autoSaveMinutes + 1); updateAutoSaveUI(); restartAutoSaveTimer(); };
 
 const MAX_HISTORY = 10;
 const mapHistory = new Map();
@@ -691,6 +713,7 @@ function getCurrentMapMeta() { return state.maps.find((m) => m.id === state.curr
 function updateMapBadge() {
   const m = getCurrentMapMeta();
   currentMapBadge.textContent = m ? m.name : 'Sans carte';
+  updatePlayerMapUI();
   if (!IS_PLAYER_MODE) document.title = m ? `VTT Local - ${m.name}` : 'VTT Local - Administrateur';
 }
 function renameMap(mapId) {
@@ -755,6 +778,7 @@ async function deleteMap(mapId) {
   if (target.storageKey && window.vttAPI && typeof window.vttAPI.deleteMapById === 'function') window.vttAPI.deleteMapById(target.storageKey);
   state.maps.splice(idx, 1);
   if (state.currentMapId === mapId) await loadMapIntoMemory(state.maps[Math.max(0, idx - 1)].id); else renderMapsMenu();
+  updatePlayerMapUI(); syncPlayer(true);
   setStatus(`Carte supprimée : ${target.name}`);
 }
 
@@ -786,7 +810,12 @@ function renderMapsMenu() {
     const renBtn = document.createElement('button'); renBtn.className = 'icon-btn ren-btn'; renBtn.type = 'button'; renBtn.textContent = '✎'; renBtn.onclick = (e) => { e.stopPropagation(); renameMap(m.id); };
     const dupBtn = document.createElement('button'); dupBtn.className = 'icon-btn dup-btn'; dupBtn.type = 'button'; dupBtn.textContent = '⧉'; dupBtn.onclick = async (e) => { e.stopPropagation(); await duplicateMap(m.id); };
     const delBtn = document.createElement('button'); delBtn.className = 'icon-btn del-btn'; delBtn.type = 'button'; delBtn.textContent = '×'; delBtn.disabled = state.maps.length <= 1; delBtn.onclick = async (e) => { e.stopPropagation(); await deleteMap(m.id); };
-    row.append(name, renBtn, dupBtn, delBtn); list.appendChild(row);
+    const eyeBtn = document.createElement('button'); eyeBtn.type = 'button';
+    const shown = m.id === getPlayerMapId();
+    eyeBtn.className = 'icon-btn eye-btn' + (shown ? ' on' : ''); eyeBtn.title = shown ? 'Carte affichée aux joueurs' : 'Afficher aux joueurs';
+    eyeBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+    eyeBtn.onclick = (e) => { e.stopPropagation(); setPlayerMap(m.id); };
+    row.append(name, eyeBtn, renBtn, dupBtn, delBtn); list.appendChild(row);
   });
 }
 
@@ -856,13 +885,21 @@ const playerChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastCha
 let playerWindowRef = null;
 let syncTimer = null;
 
+function getPlayerMapId() {
+  return state.maps.some((m) => m.id === state.playerMapId) ? state.playerMapId : state.currentMapId;
+}
 function buildPlayerPayload() {
-  const meta = getCurrentMapMeta();
+  let meta = state.maps.find((m) => m.id === getPlayerMapId());
+  let source = { world: { width: worldWidth, height: worldHeight }, layers: state.layers, playerConfig: state.playerConfig };
+  if (meta && meta.id !== state.currentMapId) {
+    const raw = MEMORY_MAP_STORE.get(meta.id);
+    if (raw) source = JSON.parse(raw); else meta = getCurrentMapMeta();
+  }
   return {
     mapName: meta ? meta.name : '',
-    world: { width: worldWidth, height: worldHeight },
+    world: source.world,
     toolColor: state.toolColor,
-    layers: state.layers.map((l) => ({
+    layers: source.layers.map((l) => ({
       ...l,
       fogBlur: Math.max(0, Number(l.fogBlur) || 0),
       fogOpacity: clampFogOpacity(l.fogOpacity),
@@ -882,9 +919,37 @@ function buildPlayerPayload() {
         };
       })
     })),
-    playerConfig: state.playerConfig
+    playerConfig: source.playerConfig
   };
 }
+let playerWindowOpen = false;
+const btnPlayerMap = document.getElementById('btn-player-map');
+const playerMapMenu = document.getElementById('player-map-menu');
+function updatePlayerMapUI() {
+  const meta = state.maps.find((m) => m.id === getPlayerMapId());
+  btnPlayerMap.style.display = playerWindowOpen ? '' : 'none';
+  btnPlayerMap.textContent = `${meta ? meta.name : ''} ▾`;
+  if (!playerWindowOpen) playerMapMenu.classList.remove('open');
+}
+function setPlayerMap(mapId) {
+  state.playerMapId = mapId;
+  updatePlayerMapUI(); renderMapsMenu(); syncPlayer(true);
+  setStatus(`Carte des joueurs : ${state.maps.find((m) => m.id === mapId)?.name || ''}`);
+}
+btnPlayerMap.onclick = (e) => {
+  e.stopPropagation();
+  if (playerMapMenu.classList.contains('open')) { playerMapMenu.classList.remove('open'); return; }
+  globalMenu.classList.remove('open'); mapsMenu.classList.remove('open');
+  playerMapMenu.innerHTML = '';
+  state.maps.forEach((m) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'ctx-item'; b.textContent = (m.id === getPlayerMapId() ? '✓ ' : '') + m.name;
+    b.onclick = () => { playerMapMenu.classList.remove('open'); setPlayerMap(m.id); };
+    playerMapMenu.appendChild(b);
+  });
+  openDropdownAt(playerMapMenu, btnPlayerMap);
+};
+window.addEventListener('click', (e) => { if (!playerMapMenu.contains(e.target)) playerMapMenu.classList.remove('open'); });
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') playerMapMenu.classList.remove('open'); });
 function pushPlayerPayload(payload) {
   if (IS_PLAYER_MODE) return;
   if (window.vttAPI) {
@@ -1054,6 +1119,18 @@ function setActiveTool(tool) {
   setStatus(tool ? `Outil actif : ${tool}` : 'Outil désactivé');
 }
 const toolsMenu = document.getElementById('tools-menu');
+const projectInput = document.getElementById('project-name');
+function setProjectName(name) { state.projectName = String(name || '').trim() || 'Nom du Projet'; projectInput.value = state.projectName; }
+projectInput.onfocus = () => setTimeout(() => projectInput.select(), 0);
+projectInput.oninput = () => { state.projectName = projectInput.value.trim() || 'Nom du Projet'; };
+projectInput.onblur = () => setProjectName(state.projectName);
+// Les touches tapées dans le nom ne doivent pas agir sur le canevas
+projectInput.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') projectInput.blur(); };
+const btnCanvas = document.getElementById('btn-canvas'), canvasMenu = document.getElementById('canvas-menu');
+btnCanvas.onclick = (e) => { e.stopPropagation(); const willOpen = !canvasMenu.classList.contains('open'); globalMenu.classList.remove('open'); mapsMenu.classList.remove('open'); toolsMenu.classList.remove('open'); canvasMenu.classList.remove('open'); if (willOpen) openDropdownAt(canvasMenu, btnCanvas); };
+window.addEventListener('click', (e) => { if (!canvasMenu.contains(e.target)) canvasMenu.classList.remove('open'); });
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') canvasMenu.classList.remove('open'); });
+[btnGlobal, btnTools, currentMapBadge].forEach((b) => b.addEventListener('click', () => canvasMenu.classList.remove('open')));
 btnTools.onclick = (e) => { e.stopPropagation(); const willOpen = !toolsMenu.classList.contains('open'); globalMenu.classList.remove('open'); mapsMenu.classList.remove('open'); toolsMenu.classList.remove('open'); if (willOpen) openDropdownAt(toolsMenu, btnTools); };
 window.addEventListener('click', (e) => { if (!toolsMenu.contains(e.target)) toolsMenu.classList.remove('open'); });
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape') toolsMenu.classList.remove('open'); });
@@ -1368,7 +1445,13 @@ function renderMedia() {
     const folderName = f.folder.split(/[\\/]/).pop() || f.folder; const matches = (f.files || []).filter((file) => !q || file.name.toLowerCase().includes(q) || folderName.toLowerCase().includes(q));
     if (q && !matches.length) return;
     const box = document.createElement('div'); box.className = 'media-folder' + (f.collapsed ? ' collapsed' : '');
-    const hdr = document.createElement('div'); hdr.className = 'media-folder-hdr'; hdr.innerHTML = `<span>${f.collapsed ? '▸' : '▾'}</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${folderName}</span><span style="color:#98a2b3;">(${matches.length})</span>`; hdr.onclick = () => { f.collapsed = !f.collapsed; renderMedia(); }; box.appendChild(hdr);
+    const hdr = document.createElement('div'); hdr.className = 'media-folder-hdr'; hdr.innerHTML = `<span>${f.collapsed ? '▸' : '▾'}</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${folderName}</span><span style="color:#98a2b3;">(${matches.length})</span>`; hdr.onclick = () => { f.collapsed = !f.collapsed; renderMedia(); };
+    // Retire le dossier de la liste seulement : rien n'est supprimé sur le disque
+    const removeFolder = () => { state.folders = state.folders.filter((x) => x !== f); renderMedia(); setStatus(`Dossier "${folderName}" retiré des Média Importés`); };
+    const delBtn = document.createElement('button'); delBtn.type = 'button'; delBtn.className = 'icon-btn media-del'; delBtn.textContent = '🗑'; delBtn.title = 'Retirer ce dossier (les fichiers ne sont pas effacés)';
+    delBtn.onclick = (e) => { e.stopPropagation(); removeFolder(); };
+    hdr.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); openContextMenu(e.clientX, e.clientY, [{ label: 'Supprimer', onClick: removeFolder }]); });
+    hdr.appendChild(delBtn); box.appendChild(hdr);
     const content = document.createElement('div'); content.className = 'media-folder-content media-list';
     matches.forEach((file) => { const item = document.createElement('div'); item.className = 'media-row'; item.draggable = true; item.addEventListener('dragstart', () => { dragPayload = { kind: 'media', file }; }); const thumb = document.createElement(file.type === 'video' ? 'video' : 'img'); thumb.src = file.url; if (file.type === 'video') thumb.muted = true; const name = document.createElement('div'); name.className = 'media-name'; name.textContent = file.name; item.append(thumb, name); content.appendChild(item); });
     box.appendChild(content); wrap.appendChild(box);
@@ -1494,11 +1577,11 @@ function renderLayers() {
     if (q && !layerMatches && !filteredObjs.length) return;
     const isProt = isProtectedLayer(layer);
     const card = document.createElement('div'); card.className = 'layer-card' + (layer.id === state.activeLayerId ? ' active' : ''); card.dataset.layerId = layer.id; card.draggable = !isProt;
-    if (!isProt) {
-      card.addEventListener('dragstart', (e) => { e.stopPropagation(); dragPayload = { kind: 'layer', layerId: layer.id }; });
+    if (!isProt || layer.isBg) {
+      if (!isProt) card.addEventListener('dragstart', (e) => { e.stopPropagation(); dragPayload = { kind: 'layer', layerId: layer.id }; });
       card.addEventListener('dragover', (e) => e.preventDefault());
       card.addEventListener('drop', (e) => {
-        e.preventDefault(); e.stopPropagation(); if (!dragPayload) return; recordAction('Déplacement calque/objet');
+        e.preventDefault(); e.stopPropagation(); if (!dragPayload || (layer.isBg && dragPayload.kind !== 'obj')) return; recordAction('Déplacement calque/objet');
         if (dragPayload.kind === 'layer') {
           const fromIdx = state.layers.findIndex((l) => l.id === dragPayload.layerId);
           if (fromIdx === -1 || isProtectedLayer(state.layers[fromIdx])) { dragPayload = null; return; }
@@ -1779,41 +1862,57 @@ function confirmNewLayer() {
 }
 document.getElementById('new-layer-ok').onclick = confirmNewLayer; inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') confirmNewLayer(); });
 
-async function performSave(isAuto = false) {
-  globalMenu.classList.remove('open');
+function buildProjectJson() {
   const current = getCurrentMapMeta();
   if (current) { current.world = { width: worldWidth, height: worldHeight }; MEMORY_MAP_STORE.set(current.id, JSON.stringify(serializeCurrentMapPayload())); }
   const mapsExport = state.maps.map((m) => {
     let payload = null; if (MEMORY_MAP_STORE.has(m.id)) { try { payload = JSON.parse(MEMORY_MAP_STORE.get(m.id)); } catch (_) { payload = null; } }
     return { id: m.id, name: m.name, world: payload?.world || m.world || { width: 2400, height: 1600 }, layers: payload?.layers || [], playerConfig: payload?.playerConfig || { showGrid: true, showFog: true, showNames: true, layers: {} } };
   });
-  const ok = await window.vttAPI.saveMap(JSON.stringify({ currentMapId: state.currentMapId, folders: state.folders.map((f) => f.folder), library: state.library, maps: mapsExport }, null, 2), isAuto);
-  if (ok) { hasSavedFile = true; updateAutoSaveUI(); setStatus(isAuto ? 'Sauvegarde auto effectuée' : 'Projet sauvegardé'); return true; }
-  if (isAuto) { hasSavedFile = false; updateAutoSaveUI(); setStatus('Sauvegarde auto désactivée (échec)'); }
+  return JSON.stringify({ currentMapId: state.currentMapId, folders: state.folders.map((f) => f.folder), library: state.library, maps: mapsExport, projectName: state.projectName, playerMapId: state.playerMapId, music: state.music }, null, 2);
+}
+
+async function performSave(isAuto = false) {
+  if (!isAuto) globalMenu.classList.remove('open');
+  let ok = false;
+  try { ok = await window.vttAPI.saveMap(buildProjectJson(), isAuto); } catch (err) { console.error(err); }
+  if (ok) { hasSavedFile = true; updateAutoSaveUI(); setStatus(isAuto ? `Sauvegarde auto à ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : 'Projet sauvegardé'); return true; }
+  if (isAuto) { hasSavedFile = false; autoSaveEnabled = false; updateAutoSaveUI(); restartAutoSaveTimer(); setStatus('Sauvegarde auto désactivée (échec)'); }
   return false;
 }
 
 document.getElementById('btn-open-player').onclick = async () => {
+  // La carte des joueurs reste fixe quand l'admin change de carte
+  if (!state.maps.some((m) => m.id === state.playerMapId)) state.playerMapId = state.currentMapId;
   let opened = null;
   if (window.vttAPI && typeof window.vttAPI.openPlayerWindow === 'function') opened = await window.vttAPI.openPlayerWindow();
   else { const baseUrl = window.location.href.split('#')[0].split('?')[0]; opened = window.open(`${baseUrl}?view=player`, 'VTT_Player', 'width=1280,height=800'); }
   if (opened && typeof opened === 'object' && opened.closed === false) playerWindowRef = opened;
+  playerWindowOpen = true; updatePlayerMapUI();
   setTimeout(() => syncPlayer(true), 250);
   setStatus('Fenêtre Joueur ouverte');
 };
 document.getElementById('btn-add-folder').onclick = async () => { const res = await window.vttAPI.selectFolder(); if (!res) return; const existing = state.folders.find((f) => f.folder === res.folder); if (existing) { existing.files = res.files; existing.collapsed = false; } else state.folders.push({ ...res, collapsed: false }); renderMedia(); setStatus(`Dossier ajouté (${res.files.length} médias)`); };
 document.getElementById('btn-save').onclick = () => performSave(false);
+document.getElementById('btn-export').onclick = async () => {
+  globalMenu.classList.remove('open'); setStatus('Export du projet…');
+  const res = await window.vttAPI.exportProject(buildProjectJson());
+  setStatus(res ? `Projet exporté (${res.count} médias)` : 'Export annulé');
+};
 document.getElementById('btn-load').onclick = async () => {
   globalMenu.classList.remove('open'); const data = await window.vttAPI.loadMap(); if (!data) return; const parsed = JSON.parse(data);
   reserveIds(data);
   if (parsed.library && Array.isArray(parsed.library.folders) && Array.isArray(parsed.library.items)) { state.library = parsed.library; state.selectedLibraryFolderId = ensureLibraryFolderExists(state.library.folders[0]?.id || 'lib-root'); state.selectedLibraryItemId = null; }
   if (Array.isArray(parsed.maps) && parsed.maps.length) {
     MEMORY_MAP_STORE.clear(); mapHistory.clear();
+    state.playerMapId = parsed.playerMapId || null;
+    setProjectName(parsed.projectName);
+    state.music = parsed.music || null; window.vttAPI.setMusic?.(state.music);
     state.maps = parsed.maps.map((m) => { const id = m.id || nextId('map'); const norm = normalizeLayerStack(m.layers || [], m.playerConfig); MEMORY_MAP_STORE.set(id, JSON.stringify({ world: m.world || { width: 2400, height: 1600 }, layers: norm.layers, playerConfig: norm.playerConfig })); return { id, name: m.name || 'Carte', world: m.world || { width: 2400, height: 1600 }, storageKey: null }; });
     const targetId = state.maps.some((m) => m.id === parsed.currentMapId) ? parsed.currentMapId : state.maps[0].id; await loadMapIntoMemory(targetId);
   }
   if (Array.isArray(parsed.folders) && window.vttAPI.scanFolders) { const scanned = await window.vttAPI.scanFolders(parsed.folders); state.folders = scanned.map((f) => ({ ...f, collapsed: false })); }
-  hasSavedFile = true; updateAutoSaveUI(); renderMedia(); renderLibrary(); renderMapsMenu(); setStatus('Projet chargé');
+  hasSavedFile = true; updateAutoSaveUI(); renderMedia(); renderLibrary(); renderMapsMenu(); setPanelCollapsed(document.getElementById('panel-media'), true); setStatus('Projet chargé');
 };
 
 async function handleExternalDrop(paths, clientX, clientY) {
@@ -1821,14 +1920,18 @@ async function handleExternalDrop(paths, clientX, clientY) {
   const dropX = (clientX - rect.left) / state.adminCamera.scale, dropY = (clientY - rect.top) / state.adminCamera.scale;
   const entries = await window.vttAPI.inspectPaths(paths);
   let folders = 0, files = 0, offset = 0;
+  const importFolder = ({ folder, files: list }) => {
+    const existing = state.folders.find((f) => f.folder === folder);
+    if (existing) { existing.files = list; existing.collapsed = false; }
+    else state.folders.push({ folder, files: list, collapsed: false });
+  };
   for (const entry of entries) {
     if (entry.kind === 'folder') {
-      const existing = state.folders.find((f) => f.folder === entry.folder);
-      if (existing) { existing.files = entry.files; existing.collapsed = false; }
-      else state.folders.push({ folder: entry.folder, files: entry.files, collapsed: false });
+      importFolder(entry);
       folders++;
       continue;
     }
+    if (entry.parent) importFolder(entry.parent);
     const size = await detectNaturalSize(entry.file);
     const libItem = addMediaToLibrary(entry.file, state.selectedLibraryFolderId, null, size);
     const usable = (l) => l && !l.isFog && !l.isGrid && !l.locked;
@@ -1843,6 +1946,8 @@ async function handleExternalDrop(paths, clientX, clientY) {
 if (!IS_PLAYER_MODE) {
   const isExternal = (e) => !dragPayload && Array.from(e.dataTransfer?.types || []).includes('Files');
   window.addEventListener('dragend', () => { dragPayload = null; });
+  // Un glisser interne resté en mémoire ne doit pas bloquer un dépôt depuis l'explorateur
+  window.addEventListener('mousedown', () => { dragPayload = null; }, true);
   window.addEventListener('dragover', (e) => { if (!isExternal(e)) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; }, true);
   window.addEventListener('drop', (e) => {
     if (!isExternal(e)) return;
@@ -1853,6 +1958,9 @@ if (!IS_PLAYER_MODE) {
 }
 
 if (!IS_PLAYER_MODE) {
+  document.getElementById('btn-music').onclick = () => window.vttAPI.openMusicWindow();
+  window.vttAPI?.onMusicChanged?.((music) => { state.music = music; });
+  window.vttAPI?.onPlayerWindowClosed?.(() => { playerWindowOpen = false; updatePlayerMapUI(); });
   updateAutoSaveUI(); updateMapBadge(); updateHistoryButtons(); renderMedia(); renderLibrary(); renderLayers(); renderPlayerConfig(); renderCanvas(); renderMapsMenu(); syncPlayer(true);
 }
 </script>

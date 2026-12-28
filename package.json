@@ -30,6 +30,7 @@
       "preload.js",
       "index.html",
       "player.html",
+      "music.html",
       "package.json"
     ]
   }
