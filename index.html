@@ -293,7 +293,7 @@
 <div id="topbar">
   <div id="topbar-left">
     <div class="dropdown-wrap">
-      <button id="btn-global" type="button">Global ▾</button>
+      <button id="btn-global" type="button">Fichier ▾</button>
     </div>
     <button id="btn-tools" type="button">Outils ▾</button>
     <button id="btn-canvas" type="button">Canevas ▾</button>
@@ -587,6 +587,7 @@ const state = {
   maps: [{ id: nextId('map'), name: 'Carte 1', world: { width: 2400, height: 1600 }, storageKey: null }],
   currentMapId: null,
   playerMapId: null,
+  types: null,
   projectName: 'Nom du Projet',
   music: null,
   layers: initialBlank.layers,
@@ -1688,12 +1689,21 @@ function selectObject(objId, layerId, openStats = true) {
 function isNumericValue(val) { return typeof val === 'string' && val.trim() !== '' && !Number.isNaN(Number(val.trim())); }
 function isHexColor(val) { return typeof val === 'string' && /^#[0-9a-fA-F]{6}$/.test(val.trim()); }
 
+// Le cadre d'un type s'ouvre à côté de la liste des types, toujours dans l'écran
+function typeWindowPosition() {
+  const r = document.getElementById('panel-types')?.getBoundingClientRect();
+  if (!r || !r.width) return null;
+  const right = r.right + 12;
+  return { x: right + 365 <= window.innerWidth ? right : Math.max(16, r.left - 377), y: Math.max(48, Math.min(r.top, window.innerHeight - 220)) };
+}
+
 function openStatsWindow(kind, id) {
   const key = `${kind}:${id}`;
   const existing = state.statsWindows.find((w) => w.key === key);
   if (existing) {
     existing.collapsed = false;
     existing.z = ++panelZ;
+    if (kind === 'type') Object.assign(existing, typeWindowPosition());
     renderStatsWindows();
     return;
   }
@@ -1704,6 +1714,7 @@ function openStatsWindow(kind, id) {
     y: Math.min(window.innerHeight - 220, 440 + offset),
     collapsed: false
   });
+  if (kind === 'type') Object.assign(state.statsWindows[state.statsWindows.length - 1], typeWindowPosition());
   renderStatsWindows();
 }
 
@@ -1713,6 +1724,7 @@ function renderStatsWindows() {
   state.statsWindows = state.statsWindows.filter((win) => {
     if (win.kind === 'layer') return Boolean(state.layers.find((l) => l.id === win.id));
     if (win.kind === 'library') return Boolean(state.library.items.find((it) => it.id === win.id));
+    if (win.kind === 'type') return Boolean(state.types?.items.find((t) => t.id === win.id));
     return Boolean(findObject(win.id));
   });
 
@@ -1747,6 +1759,10 @@ function renderStatsWindows() {
         const frameColor = obj.uiColor || layer.color;
         if (frameColor) { panel.style.borderColor = frameColor; panel.style.borderWidth = '2px'; header.style.background = frameColor + '55'; }
       }
+    }
+    if (win.kind === 'object') {
+      const target = findObject(win.id)?.obj;
+      if (target && target.type !== 'shape') { const b = document.createElement('button'); b.type = 'button'; b.className = 'stat-type'; b.textContent = '🏷'; b.title = "Copier un Type d'objet"; b.onclick = (e) => { e.stopPropagation(); window.openApplyType(target); }; actions.appendChild(b); }
     }
     actions.append(toggleBtn, closeBtn);
     header.append(titleSpan, actions);
@@ -1805,12 +1821,14 @@ function renderStatsWindows() {
         body.querySelector('#g-color').oninput = (e) => { g.color = e.target.value; saveLastColor(e.target.value); drawGrid(); syncPlayer(true); };
       }
     } else {
-      const isLibraryTarget = win.kind === 'library';
-      const targetObj = isLibraryTarget ? state.library.items.find((it) => it.id === win.id) : findObject(win.id)?.obj;
+      const isType = win.kind === 'type';
+      const isLibraryTarget = win.kind === 'library' || isType;
+      const targetObj = isType ? state.types.items.find((t) => t.id === win.id) : isLibraryTarget ? state.library.items.find((it) => it.id === win.id) : findObject(win.id)?.obj;
       if (!targetObj) return;
-      titleSpan.textContent = isLibraryTarget ? `Bibliothèque : ${targetObj.name}` : `Statistiques de ${targetObj.name}`;
+      titleSpan.textContent = targetObj.name;
       const isShape = targetObj.type === 'shape';
       const addChk = (label, prop, onChange) => { const lbl = document.createElement('label'); lbl.className = 'inline'; const chk = document.createElement('input'); chk.type = 'checkbox'; chk.checked = Boolean(targetObj[prop]); chk.onchange = () => { if (!isLibraryTarget) recordAction('Option objet'); targetObj[prop] = chk.checked; if (onChange) onChange(chk.checked); syncPlayer(true); }; lbl.append(chk, label); body.appendChild(lbl); };
+      if (!isType) {
       addChk("Afficher le nom sous l'Objet", 'showName', () => { if (!isLibraryTarget) renderCanvas(); });
       addChk('Déverouiller proportions', 'keepRatio');
       if (!isLibraryTarget) {
@@ -1818,6 +1836,7 @@ function renderStatsWindows() {
         snapBtn.textContent = targetObj.snapToGrid ? '🧲 Verrouillé à la grille' : '🧲 Verrouiller à la grille';
         snapBtn.onclick = () => { recordAction('Aimant grille'); targetObj.snapToGrid = !targetObj.snapToGrid; renderStatsWindows(); };
         body.appendChild(snapBtn);
+      }
       }
       body.appendChild(document.createElement('hr'));
       targetObj.stats.forEach((field, idx) => {
@@ -1840,7 +1859,7 @@ function renderStatsWindows() {
           stepper.appendChild(colorPick);
         }
         const del = document.createElement('button'); del.className = 'btn'; del.type = 'button'; del.textContent = '×'; del.onclick = () => { if (!isLibraryTarget) recordAction('Supprimer champ'); targetObj.stats.splice(idx, 1); renderStatsWindows(); applyLiveShapeUpdate(); };
-        row.append(k, stepper, del); body.appendChild(row);
+        row.append(k, stepper, del); window.addStatGrip?.(row, targetObj.stats, idx, win.key); body.appendChild(row);
       });
       if (!isShape) { const addBtn = document.createElement('button'); addBtn.className = 'btn btn-primary'; addBtn.type = 'button'; addBtn.style.width = '100%'; addBtn.textContent = '+ Ajouter un champ'; addBtn.onclick = () => { if (!isLibraryTarget) recordAction('Ajouter champ'); targetObj.stats.push({ key: 'Nouveau', value: '0' }); renderStatsWindows(); }; body.appendChild(addBtn); }
     }
@@ -1869,7 +1888,7 @@ function buildProjectJson() {
     let payload = null; if (MEMORY_MAP_STORE.has(m.id)) { try { payload = JSON.parse(MEMORY_MAP_STORE.get(m.id)); } catch (_) { payload = null; } }
     return { id: m.id, name: m.name, world: payload?.world || m.world || { width: 2400, height: 1600 }, layers: payload?.layers || [], playerConfig: payload?.playerConfig || { showGrid: true, showFog: true, showNames: true, layers: {} } };
   });
-  return JSON.stringify({ currentMapId: state.currentMapId, folders: state.folders.map((f) => f.folder), library: state.library, maps: mapsExport, projectName: state.projectName, playerMapId: state.playerMapId, music: state.music }, null, 2);
+  return JSON.stringify({ currentMapId: state.currentMapId, folders: state.folders.map((f) => f.folder), library: state.library, maps: mapsExport, projectName: state.projectName, types: state.types, playerMapId: state.playerMapId, music: state.music }, null, 2);
 }
 
 async function performSave(isAuto = false) {
@@ -1906,6 +1925,7 @@ document.getElementById('btn-load').onclick = async () => {
   if (Array.isArray(parsed.maps) && parsed.maps.length) {
     MEMORY_MAP_STORE.clear(); mapHistory.clear();
     state.playerMapId = parsed.playerMapId || null;
+    state.types = parsed.types || null; window.refreshTypes?.();
     setProjectName(parsed.projectName);
     state.music = parsed.music || null; window.vttAPI.setMusic?.(state.music);
     state.maps = parsed.maps.map((m) => { const id = m.id || nextId('map'); const norm = normalizeLayerStack(m.layers || [], m.playerConfig); MEMORY_MAP_STORE.set(id, JSON.stringify({ world: m.world || { width: 2400, height: 1600 }, layers: norm.layers, playerConfig: norm.playerConfig })); return { id, name: m.name || 'Carte', world: m.world || { width: 2400, height: 1600 }, storageKey: null }; });
@@ -1964,5 +1984,8 @@ if (!IS_PLAYER_MODE) {
   updateAutoSaveUI(); updateMapBadge(); updateHistoryButtons(); renderMedia(); renderLibrary(); renderLayers(); renderPlayerConfig(); renderCanvas(); renderMapsMenu(); syncPlayer(true);
 }
 </script>
+<script src="random-view.js"></script>
+<script src="types.js"></script>
+<script src="ctx.js"></script>
 </body>
 </html>

@@ -355,7 +355,7 @@ function createPlayerWindow() {
     minHeight: 480,
     backgroundColor: '#000000',
     title: 'VTT Local - Joueur',
-    webPreferences: {
+    webPreferences: { backgroundThrottling: false,
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
@@ -455,6 +455,10 @@ ipcMain.handle('load-map', async () => {
 ipcMain.handle('open-player-window', () => {
   createPlayerWindow();
   return true;
+});
+
+ipcMain.on('random-sync', (_evt, data) => {
+  if (playerWin && !playerWin.isDestroyed()) playerWin.webContents.send('random-state', data);
 });
 
 ipcMain.on('sync-player-state', (_evt, payload) => {

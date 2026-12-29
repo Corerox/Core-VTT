@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('vttAPI', {
   inspectMusic: (paths) => ipcRenderer.invoke('music-inspect', paths),
   onMusicData: (cb) => ipcRenderer.on('music-data', (_e, music) => cb(music)),
   onMusicChanged: (cb) => ipcRenderer.on('music-changed', (_e, music) => cb(music)),
+  syncRandomState: (data) => ipcRenderer.send('random-sync', data),
+  onRandomState: (cb) => ipcRenderer.on('random-state', (_e, data) => cb(data)),
   openPlayerWindow: () => ipcRenderer.invoke('open-player-window'),
   syncPlayerState: (payload) => ipcRenderer.send('sync-player-state', payload),
   onPlayerStateUpdate: (cb) => {

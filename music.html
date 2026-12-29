@@ -186,4 +186,4 @@ const empty = () => ({ folders: [{ id: 'mus-root', name: 'Général', parentId: 
 const use = (d) => { stop(); data = d && d.folders?.length ? d : empty(); render(); };
 api.onMusicData(use);
 api.getMusic().then(({ music, playerUrl }) => { $('yt').src = playerUrl; use(music); });
-</script></body></html>
+</script><script src="ctx.js"></script></body></html>
