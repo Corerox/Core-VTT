@@ -32,6 +32,9 @@
       "player.html",
       "music.html",
       "types.js",
+      "maps.js",
+      "media.js",
+      "layout.js",
       "ctx.js",
       "random-view.js",
       "package.json"

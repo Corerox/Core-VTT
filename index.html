@@ -62,6 +62,7 @@
   #project-name:hover, #project-name:focus { border-color: #384052; background: rgba(0, 0, 0, 0.25); outline: none; }
   #canvas-menu.open { display: flex; flex-direction: column; gap: 8px; padding: 10px; align-items: center; }
   #canvas-menu button { background: #2b3242; color: inherit; border: 1px solid #384052; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  #topbar #btn-player-target { display: inline-flex; align-items: center; color: #39ff14; }
   .history-btn { padding: 3px 6px !important; font-size: 13px !important; line-height: 1; }
 
   .dropdown-wrap { position: relative; }
@@ -106,7 +107,7 @@
 
   #viewport {
     position: fixed; top: 42px; left: 0; right: 0; bottom: 0;
-    overflow: hidden; background: #101318;
+    overflow: hidden; background: #000000;
   }
   body.player-mode #topbar,
   body.player-mode .panel,
@@ -131,6 +132,10 @@
   #grid-canvas, #fog-canvas, #draw-preview-canvas { pointer-events: none; }
   #fog-canvas.drawing { pointer-events: auto; cursor: crosshair; }
   #draw-preview-canvas { z-index: 9500; }
+  .fog-view { position: absolute; left: 0; top: 0; pointer-events: none; }
+  .rotate-handle { display: none; position: absolute; left: 50%; top: -28px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #4f8cff; border: 2px solid #fff; cursor: grab; }
+  .rotate-handle::after { content: ''; position: absolute; left: 4px; top: 12px; width: 2px; height: 14px; background: #4f8cff; }
+  .map-object.selected:not(.size-locked):not(.pos-locked) .rotate-handle { display: block; }
   #stage.fog-drawing .map-object { pointer-events: none; }
   .snap-marker { position: absolute; width: 10px; height: 10px; transform: translate(-50%, -50%); background: #ff2d2d; border: 1px solid #fff; box-shadow: 0 0 8px 3px rgba(255, 45, 45, 0.8); z-index: 9600; pointer-events: none; }
 
@@ -150,7 +155,7 @@
   .obj-label {
     position: absolute; left: 50%; top: 100%; transform: translate(-50%, 4px);
     background: rgba(0, 0, 0, 0.72); color: #fff; padding: 2px 7px;
-    border-radius: 4px; font-size: 12px; white-space: nowrap; pointer-events: none;
+    border-radius: 4px; font-size: var(--label-size, 12px); white-space: nowrap; pointer-events: none;
   }
   .resize-handle {
     position: absolute; right: -6px; bottom: -6px; width: 12px; height: 12px;
@@ -211,6 +216,11 @@
   .lib-dropzone { min-height: 120px; border-radius: 6px; padding: 2px; }
   .lib-dropzone.drag-over { outline: 1px dashed var(--accent); background: rgba(79, 140, 255, 0.08); }
   .lib-folder { border: 1px solid var(--border); border-radius: 6px; margin-bottom: 6px; background: #181d27; overflow: hidden; }
+  .lib-folder { position: relative; }
+  #library-tree { padding: 6px 0 28px; min-height: 60px; }
+  .lib-folder.drop-before::before, .lib-folder.drop-after::after { content: ''; position: absolute; left: 0; right: 0; height: 3px; border-radius: 2px; background: #4f8cff; pointer-events: none; z-index: 2; }
+  .lib-folder.drop-before::before { top: -4px; }
+  .lib-folder.drop-after::after { bottom: -4px; }
   .lib-folder.drag-over > .lib-folder-hdr { background: rgba(79, 140, 255, 0.25); }
   .lib-folder-hdr { display: flex; align-items: center; gap: 4px; padding: 5px 7px; background: #222835; cursor: pointer; font-weight: 600; font-size: 12px; }
   .lib-folder.collapsed > .lib-folder-children { display: none; }
@@ -260,6 +270,35 @@
   .ctrl-btn { background: #2b3242; color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 2px 8px; cursor: pointer; font-weight: 700; font-size: 13px; }
   .ctrl-btn:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
 
+  .opt-list { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px; margin-bottom: 6px; }
+  .opt-list[hidden] { display: none; }
+  .opt-label { cursor: pointer; color: #98a2b3; font-size: 12px; margin-bottom: 4px; user-select: none; }
+  .opt-label:hover { color: #e8ecf4; }
+  .add-row > button { flex: 1; }
+  .stat-grid .stat-text { grid-column: 1 / -1; align-items: flex-start; }
+  .stat-text textarea { flex: 1; min-width: 0; min-height: 40px; resize: vertical; background: #141820; color: #e8ecf4; border: 1px solid #384052; border-radius: 4px; padding: 5px; font: inherit; font-size: 12px; }
+  .panel.collapsed .corner-resize { display: none; }
+  .opt-list .field-row { margin: 0; }
+  .opt-list .opt-btn { width: 100%; }
+  .opt-btn.on { background: var(--accent); border-color: var(--accent); box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.45); }
+  .stat-wrap { container-type: inline-size; }
+  .stat-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 10px; margin-bottom: 6px; }
+  .stat-grid .field-row { margin: 0; min-width: 0; }
+  .stat-grid .stat-sep { grid-column: 1 / -1; min-height: 20px; margin: 4px 0 2px; color: var(--muted, #98a2b3); }
+  .stat-sep::before, .stat-sep::after, .stat-sep > .sep-name:empty + * { content: ''; flex: 1; border-top: 1px solid currentColor; opacity: 0.6; }
+  .stat-sep .sep-name { font-weight: 700; font-size: 12px; padding: 0 6px; white-space: nowrap; }
+  .stat-sep .sep-name:empty { padding: 0; }
+  .stat-sep .grip { order: -1; }
+  .stat-sep .sep-input { flex: 2; min-width: 0; text-align: center; }
+  .stat-grid .stat-key-input { flex: 1.7; min-width: 0; width: 0; padding-left: 3px; padding-right: 2px; }
+  .stat-grid .val-stepper { flex: 1; }
+  .stat-grid .val-stepper input[type="text"] { min-width: 0; width: 0; padding-left: 4px; padding-right: 2px; }
+  .stat-grid .val-stepper input[type="color"] { width: 22px; flex: none; }
+  .step-stack { display: flex; flex-direction: column; gap: 1px; }
+  .step-stack .step-btn { padding: 0 4px; font-size: 8px; line-height: 11px; }
+  .obj-contour { position: absolute; inset: 0; pointer-events: none; box-sizing: border-box; }
+  .map-object.locked-out, .map-object.locked-out * { pointer-events: none !important; }
+  .map-object.locked-out .resize-handle, .map-object.locked-out .rotate-handle { display: none !important; }
   .val-stepper { display: flex; align-items: center; gap: 3px; flex: 1.8; min-width: 0; }
   .val-stepper input[type="text"] { flex: 1; min-width: 110px; }
   .step-btn { background: #2b3242; color: var(--text); border: 1px solid var(--border); border-radius: 3px; padding: 2px 5px; cursor: pointer; font-size: 10px; line-height: 1; }
@@ -306,6 +345,7 @@
   </div>
 
   <div id="topbar-right">
+    <button id="btn-player-target" type="button" style="display:none;" title="Aligner la vue Joueur sur ma vue" aria-label="Aligner la vue Joueur sur ma vue"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg></button>
     <button id="btn-player-map" type="button" style="display:none;" title="Carte affichée aux joueurs">Carte Joueur ▾</button>
     <div class="dropdown-wrap">
       <span id="current-map-badge" title="Cliquer pour gérer les cartes">Carte 1</span>
@@ -335,6 +375,8 @@
 </div>
 
 <div id="canvas-menu" class="dropdown-menu">
+  <button id="btn-new-frame" type="button">Cadre personnalisé</button>
+  <div style="display:flex;gap:6px;align-items:center;"><span>Taille des noms</span><button type="button" onclick="setLabelSize(state.labelSize - 2); syncPlayer(true)">-</button><span id="label-size-value">12 px</span><button type="button" onclick="setLabelSize(state.labelSize + 2); syncPlayer(true)">+</button></div>
     <div class="canvas-size-group">
       <span class="canvas-size-label">Taille Canevas</span>
       <button id="btn-shrink-world" type="button" title="Réduire la zone de travail">-</button>
@@ -481,7 +523,10 @@ let worldWidth = 2400;
 let worldHeight = 1600;
 let uid = 1;
 let panelZ = 520;
-const CANVAS_BG = '#101318';
+const CANVAS_BG = '#000000';
+const OLD_CANVAS_BG = '#101318';
+// Couleurs d'origine des calques spéciaux dans la liste
+function layerColor(layer) { return layer.color || (layer.isGrid ? '#2f9e8f' : layer.isFog ? '#8b5cf6' : layer.isBg ? '#b7791f' : ''); }
 function reserveIds(json) {
   for (const match of json.matchAll(/"(?:obj|layer|map|lib-item|lib-dir)-(\d+)"/g)) uid = Math.max(uid, Number(match[1]) + 1);
 }
@@ -519,7 +564,7 @@ function isDeletableLayer(layer) {
 
 function normalizeLayerStack(layers, playerConfig) {
   const list = Array.isArray(layers) ? layers.map((l) => ({ ...l })) : [];
-  const extraFogs = list.filter((l) => l.isFog && l.id !== 'layer-fog').map((l) => ({ ...l, fogOps: l.fogOps || [], objects: [] }));
+  const extraFogs = list.filter((l) => l.isFog && l.id !== 'layer-fog').map((l) => ({ ...l, fogColor: l.fogColor === OLD_CANVAS_BG ? CANVAS_BG : l.fogColor, fogOps: l.fogOps || [], objects: [] }));
   let fog = list.find((l) => l.id === 'layer-fog');
   let grid = list.find((l) => l.isGrid || l.id === 'layer-grid');
   let bg = list.find((l) => l.isBg || l.id === 'layer-bg');
@@ -529,7 +574,7 @@ function normalizeLayerStack(layers, playerConfig) {
     fog.id = 'layer-fog';
     fog.isFog = true;
     fog.fogOps = fog.fogOps || [];
-    fog.fogColor = fog.fogColor || CANVAS_BG;
+    fog.fogColor = !fog.fogColor || fog.fogColor === OLD_CANVAS_BG ? CANVAS_BG : fog.fogColor;
     fog.fogBlur = Math.max(0, Number(fog.fogBlur) || 0);
     fog.fogOpacity = clampFogOpacity(fog.fogOpacity);
   }
@@ -546,10 +591,21 @@ function normalizeLayerStack(layers, playerConfig) {
 
   if (!customLayers.length) {
     const objLayerId = nextId('layer');
-    customLayers.push({ id: objLayerId, name: 'Objets', visible: true, locked: false, objectsCollapsed: false, objects: [] });
+    customLayers.push({ id: objLayerId, name: 'PNJ', visible: true, locked: false, objectsCollapsed: false, objects: [] });
   }
 
-  const nextLayers = [...customLayers, grid, ...[fog, ...extraFogs].sort((a, b) => list.findIndex((l) => l.id === a.id) - list.findIndex((l) => l.id === b.id)), bg];
+  // Grille, brouillard et Fond servent de repères : les autres calques gardent la place choisie
+  const nextLayers = [grid, fog, bg];
+  const movable = [...customLayers, ...extraFogs];
+  const position = (layer) => { const i = list.findIndex((l) => l.id === layer.id); return i < 0 ? -1 : i; };
+  // Un nouveau calque (absent de la liste) reste tout en haut
+  const fresh = movable.filter((l) => position(l) < 0);
+  for (const layer of movable.filter((l) => position(l) >= 0).sort((x, y) => position(y) - position(x))) {
+    const after = list.slice(position(layer) + 1).map((l) => nextLayers.findIndex((n) => n.id === l.id)).find((i) => i >= 0);
+    nextLayers.splice(after ?? nextLayers.length - 1, 0, layer);
+  }
+  nextLayers.unshift(...fresh);
+  nextLayers.forEach((l) => (l.objects || []).forEach((o) => { if (o.sizeToGrid) { o.snapToGrid = true; delete o.sizeToGrid; } }));
   const cfg = playerConfig || { showGrid: true, showFog: true, showNames: true, layers: {} };
   cfg.layers = cfg.layers || {};
   nextLayers.forEach((l) => {
@@ -559,16 +615,19 @@ function normalizeLayerStack(layers, playerConfig) {
 }
 
 function createBlankLayers() {
-  const objLayerId = nextId('layer');
+  const ids = [nextId('layer'), nextId('layer'), nextId('layer')];
   return normalizeLayerStack([
-    { id: 'layer-fog', name: 'Brouillard de Guerre', isFog: true, visible: true, locked: false, fogMode: 'add', fogTool: 'rect', fogColor: CANVAS_BG, fogBlur: 0, fogOpacity: 1, fogOps: [], objects: [] },
+    { id: ids[0], name: 'PJ', visible: true, locked: false, objectsCollapsed: false, objects: [] },
     { id: 'layer-grid', name: 'Grille', isGrid: true, visible: true, locked: false, grid: { type: 'square', size: 60, opacity: 0.35, lineWidth: 1, color: '#ffffff' }, objects: [] },
-    { id: objLayerId, name: 'Objets', visible: true, locked: false, objectsCollapsed: false, objects: [] },
+    { id: 'layer-fog', name: 'Brouillard de Guerre', isFog: true, visible: true, locked: false, fogMode: 'add', fogTool: 'rect', fogColor: CANVAS_BG, fogBlur: 0, fogOpacity: 1, fogOps: [], objects: [] },
+    { id: ids[1], name: 'PNJ', color: '#c0392b', visible: true, locked: false, objectsCollapsed: false, objects: [] },
+    { id: ids[2], name: 'Autre', color: '#2f80ed', visible: true, locked: false, objectsCollapsed: false, objects: [] },
     { id: 'layer-bg', name: 'Fond', isBg: true, visible: true, locked: false, objectsCollapsed: false, objects: [] }
-  ], { showGrid: true, showFog: true, showNames: true, layers: { [objLayerId]: true, 'layer-bg': true } });
+  ], { showGrid: true, showFog: true, showNames: true, layers: {} });
 }
 
 const initialBlank = createBlankLayers();
+function defaultActiveLayer(layers) { return layers.find((l) => l.name === 'PNJ' && !isProtectedLayer(l)) || layers.find((l) => !isProtectedLayer(l)) || layers.find((l) => l.isBg) || layers[0]; }
 const state = {
   folders: [],
   mediaQuery: '',
@@ -587,12 +646,14 @@ const state = {
   maps: [{ id: nextId('map'), name: 'Carte 1', world: { width: 2400, height: 1600 }, storageKey: null }],
   currentMapId: null,
   playerMapId: null,
+  labelSize: 12,
+  mapFolders: null,
   types: null,
   projectName: 'Nom du Projet',
   music: null,
   layers: initialBlank.layers,
   playerConfig: initialBlank.playerConfig,
-  activeLayerId: initialBlank.layers.find((l) => !isProtectedLayer(l))?.id || 'layer-bg',
+  activeLayerId: defaultActiveLayer(initialBlank.layers).id,
   selectedObjectId: null,
   statsWindows: []
 };
@@ -639,7 +700,7 @@ chkAutoSave.onchange = async () => {
 document.getElementById('autosave-dec').onclick = () => { autoSaveMinutes = Math.max(1, autoSaveMinutes - 1); updateAutoSaveUI(); restartAutoSaveTimer(); };
 document.getElementById('autosave-inc').onclick = () => { autoSaveMinutes = Math.min(60, autoSaveMinutes + 1); updateAutoSaveUI(); restartAutoSaveTimer(); };
 
-const MAX_HISTORY = 10;
+const MAX_HISTORY = 100;
 const mapHistory = new Map();
 let isApplyingHistory = false;
 
@@ -748,7 +809,7 @@ async function loadMapIntoMemory(mapId) {
     worldWidth = Number(meta.world?.width) || 2400; worldHeight = Number(meta.world?.height) || 1600;
     state.layers = blank.layers; state.playerConfig = blank.playerConfig;
   }
-  state.activeLayerId = (state.layers.find((l) => !isProtectedLayer(l)) || state.layers.find((l) => l.isBg) || state.layers[0]).id;
+  state.activeLayerId = defaultActiveLayer(state.layers).id;
   state.currentMapId = meta.id; state.selectedObjectId = null; state.statsWindows = [];
   applyWorldSize(); updateMapBadge(); updateHistoryButtons(); renderLayers(); renderPlayerConfig(); renderCanvas(); renderStatsWindows(); renderMapsMenu(); syncPlayer(true);
 }
@@ -823,6 +884,8 @@ function renderMapsMenu() {
 const ctxMenu = document.getElementById('context-menu');
 function hideContextMenu() { ctxMenu.style.display = 'none'; }
 window.addEventListener('click', (e) => { if (!ctxMenu.contains(e.target)) hideContextMenu(); });
+// En capture : certains éléments (canevas, cadres) bloquent la propagation du clic
+window.addEventListener('mousedown', (e) => { if (e.button !== 2 && !ctxMenu.contains(e.target)) hideContextMenu(); }, true);
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { hideContextMenu(); mapsMenu.classList.remove('open'); globalMenu.classList.remove('open'); setActiveTool(null); return; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && !renameModal.classList.contains('open') && !isTypingInField(e.target)) {
@@ -841,6 +904,11 @@ function openContextMenu(clientX, clientY, actions) {
 
 const viewport = document.getElementById('viewport');
 const stage = document.getElementById('stage');
+function setLabelSize(size) {
+  state.labelSize = Math.max(8, Math.min(48, Number(size) || 12));
+  stage.style.setProperty('--label-size', state.labelSize + 'px');
+  const shown = document.getElementById('label-size-value'); if (shown) shown.textContent = state.labelSize + ' px';
+}
 function applyWorldSize() { stage.style.width = worldWidth + 'px'; stage.style.height = worldHeight + 'px'; document.getElementById('world-indicator').textContent = `${worldWidth}×${worldHeight}`; }
 applyWorldSize();
 
@@ -898,14 +966,16 @@ function buildPlayerPayload() {
   }
   return {
     mapName: meta ? meta.name : '',
+    labelSize: state.labelSize,
     world: source.world,
     toolColor: state.toolColor,
     layers: source.layers.map((l) => ({
       ...l,
+      visible: l.visible && !l.playerHidden,
       fogBlur: Math.max(0, Number(l.fogBlur) || 0),
       fogOpacity: clampFogOpacity(l.fogOpacity),
       fogOps: Array.isArray(l.fogOps) ? l.fogOps.map((op) => ({ ...op })) : [],
-      objects: (l.objects || []).map((o) => {
+      objects: (l.objects || []).filter((o) => !o.playerHidden).map((o) => {
         const color = getStatValue(o, 'Couleur', state.toolColor);
         const lineWidth = Math.max(1, Number(getStatValue(o, 'Trait', 3)) || 3);
         const fontSize = Math.max(10, Number(getStatValue(o, 'Taille', 24)) || 24);
@@ -929,6 +999,7 @@ const playerMapMenu = document.getElementById('player-map-menu');
 function updatePlayerMapUI() {
   const meta = state.maps.find((m) => m.id === getPlayerMapId());
   btnPlayerMap.style.display = playerWindowOpen ? '' : 'none';
+  document.getElementById('btn-player-target').style.display = playerWindowOpen ? '' : 'none';
   btnPlayerMap.textContent = `${meta ? meta.name : ''} ▾`;
   if (!playerWindowOpen) playerMapMenu.classList.remove('open');
 }
@@ -937,6 +1008,12 @@ function setPlayerMap(mapId) {
   updatePlayerMapUI(); renderMapsMenu(); syncPlayer(true);
   setStatus(`Carte des joueurs : ${state.maps.find((m) => m.id === mapId)?.name || ''}`);
 }
+// Envoie le point du canevas placé au centre de la vue Admin, avec le zoom
+document.getElementById('btn-player-target').onclick = () => {
+  const c = state.adminCamera;
+  window.vttAPI?.syncCamera?.({ x: (viewport.clientWidth / 2 - c.x) / c.scale, y: (viewport.clientHeight / 2 - c.y) / c.scale, scale: c.scale });
+  setStatus('Vue des joueurs alignée');
+};
 btnPlayerMap.onclick = (e) => {
   e.stopPropagation();
   if (playerMapMenu.classList.contains('open')) { playerMapMenu.classList.remove('open'); return; }
@@ -988,6 +1065,7 @@ function applyPlayerPayload(payload) {
   state.layers = payload.layers;
   state.playerConfig = payload.playerConfig || { showGrid: true, showFog: true, showNames: true, layers: {} };
   applyWorldSize();
+  setLabelSize(payload.labelSize);
   renderCanvas();
   drawGrid();
   drawFog();
@@ -1011,6 +1089,10 @@ if (IS_PLAYER_MODE) {
   });
   if (window.vttAPI && typeof window.vttAPI.onPlayerStateUpdate === 'function') {
     window.vttAPI.onPlayerStateUpdate((payload) => applyPlayerPayload(payload));
+    window.vttAPI.onCamera?.((view) => {
+      state.adminCamera = { scale: view.scale, x: viewport.clientWidth / 2 - view.x * view.scale, y: viewport.clientHeight / 2 - view.y * view.scale };
+      applyCamera();
+    });
   }
   try {
     const cached = localStorage.getItem('vtt_player_state');
@@ -1202,15 +1284,62 @@ function getUniqueLibraryName(baseName) { const clean = (baseName || 'Objet').tr
 function getUniqueFolderName(baseName) { const clean = (baseName || 'Dossier').trim(); const existing = new Set(state.library.folders.map((f) => f.name)); if (!existing.has(clean)) return clean; let n = 1; while (existing.has(`${clean}_${n}`)) n++; return `${clean}_${n}`; }
 function isDescendantLibraryFolder(folderId, potentialAncestorId) { if (folderId === potentialAncestorId) return true; const visited = new Set(); let cur = state.library.folders.find((f) => f.id === folderId); while (cur && cur.parentId && !visited.has(cur.id)) { visited.add(cur.id); if (cur.parentId === potentialAncestorId) return true; cur = state.library.folders.find((f) => f.id === cur.parentId); } return false; }
 function ensureLibraryFolderExists(folderId) { if (state.library.folders.some((f) => f.id === folderId)) return folderId; if (!state.library.folders.length) state.library.folders.push({ id: 'lib-root', name: 'Général', parentId: null, collapsed: false }); return state.library.folders[0].id; }
-function addMediaToLibrary(file, folderId = null, customStats = null, size = null, baseOverride = null) { const targetFolderId = ensureLibraryFolderExists(folderId || state.selectedLibraryFolderId || 'lib-root'); const baseName = baseOverride || (file.name || 'Objet').replace(/\.[^.]+$/, ''); const item = { id: nextId('lib-item'), folderId: targetFolderId, name: getUniqueLibraryName(baseName), mediaPath: file.path || '', url: file.url, type: file.type || 'image', width: size?.width || file.width || 160, height: size?.height || file.height || 160, keepRatio: file.keepRatio !== undefined ? file.keepRatio : false, lockSize: Boolean(file.lockSize), lockPosition: Boolean(file.lockPosition), showName: file.showName !== undefined ? file.showName : true, stats: Array.isArray(customStats) ? customStats.map((s) => ({ key: s.key, value: s.value })) : [{ key: 'PV', value: '10' }] }; state.library.items.push(item); state.selectedLibraryItemId = item.id; return item; }
-function renameLibraryItem(itemId) { const item = state.library.items.find((it) => it.id === itemId); if (!item) return; openRenameDialog("Renommer l'élément", item.name, (n) => { item.name = n; state.layers.forEach((l) => l.objects.forEach((o) => { if (o.libraryItemId === itemId) o.name = item.name; })); renderLibrary(); renderLayers(); renderCanvas(); renderStatsWindows(); syncPlayer(true); }); }
+function addMediaToLibrary(file, folderId = null, customStats = null, size = null, baseOverride = null) { const targetFolderId = ensureLibraryFolderExists(folderId || state.selectedLibraryFolderId || 'lib-root'); const baseName = baseOverride || (file.name || 'Objet').replace(/\.[^.]+$/, ''); const item = { id: nextId('lib-item'), folderId: targetFolderId, name: getUniqueLibraryName(baseName), mediaPath: file.path || '', url: file.url, type: file.type || 'image', width: size?.width || file.width || 160, height: size?.height || file.height || 160, keepRatio: file.keepRatio !== undefined ? file.keepRatio : false, round: file.round || 0, lockSize: Boolean(file.lockSize), lockPosition: Boolean(file.lockPosition), showName: Boolean(file.showName), snapToGrid: Boolean(file.snapToGrid), contour: Boolean(file.contour), contourColor: file.contourColor || '#ffffff', stats: Array.isArray(customStats) ? customStats.map((s) => ({ ...s })) : [{ key: 'PV', value: '10' }] }; state.library.items.push(item); state.selectedLibraryItemId = item.id; return item; }
+// Cadre libre : rangé dans la bibliothèque, jamais posé sur le canevas
+function createCustomFrame() {
+  const folderId = ensureLibraryFolderExists(state.selectedLibraryFolderId || 'lib-root');
+  const item = addMediaToLibrary({ name: 'Cadre Personnalisé', type: 'frame', url: '' }, folderId, []);
+  item.type = 'frame';
+  for (let f = state.library.folders.find((x) => x.id === folderId); f; f = state.library.folders.find((x) => x.id === f.parentId)) f.collapsed = false;
+  renderLibrary(); openStatsWindow('library', item.id); setStatus(`${item.name} créé dans la bibliothèque`);
+}
+document.getElementById('btn-new-frame').onclick = () => { document.getElementById('canvas-menu').classList.remove('open'); createCustomFrame(); };
+function renameLibraryItem(itemId) { const item = state.library.items.find((it) => it.id === itemId); if (!item) return; openRenameDialog("Renommer l'élément", item.name, (n) => { item.name = n; state.layers.forEach((l) => l.objects.forEach((o) => { if (o.libraryItemId === itemId) o.name = uniqueObjectName(item.name, o); })); renderLibrary(); renderLayers(); renderCanvas(); renderStatsWindows(); syncPlayer(true); }); }
 function duplicateLibraryItem(itemId) { const src = state.library.items.find((it) => it.id === itemId); if (!src) return null; const copy = addMediaToLibrary(src, src.folderId, src.stats, { width: src.width, height: src.height }, stripNumericSuffix(src.name)); openStatsWindow('library', copy.id); renderLibrary(); renderStatsWindows(); setStatus(`Dupliqué : ${copy.name}`); return copy; }
 function renameLibraryFolder(folderId) { const folder = state.library.folders.find((f) => f.id === folderId); if (!folder) return; openRenameDialog('Renommer le dossier', folder.name, (n) => { folder.name = n; renderLibrary(); }); }
 function duplicateLibraryFolderRecursive(folderId, newParentId = null, isRoot = true) { const srcFolder = state.library.folders.find((f) => f.id === folderId); if (!srcFolder) return null; const copyFolder = { id: nextId('lib-dir'), name: isRoot ? getUniqueFolderName(stripNumericSuffix(srcFolder.name)) : srcFolder.name, parentId: isRoot ? srcFolder.parentId : newParentId, collapsed: false }; state.library.folders.push(copyFolder); state.library.items.filter((it) => it.folderId === folderId).forEach((it) => addMediaToLibrary(it, copyFolder.id, it.stats, { width: it.width, height: it.height }, stripNumericSuffix(it.name))); state.library.folders.filter((f) => f.parentId === folderId).forEach((ch) => duplicateLibraryFolderRecursive(ch.id, copyFolder.id, false)); return copyFolder; }
-function deleteLibraryItemAndInstances(itemId) { recordAction('Suppression bibliothèque'); state.library.items = state.library.items.filter((it) => it.id !== itemId); if (state.selectedLibraryItemId === itemId) state.selectedLibraryItemId = null; const removedIds = new Set(); state.layers.forEach((layer) => { layer.objects = (layer.objects || []).filter((obj) => { if (obj.libraryItemId === itemId) { removedIds.add(obj.id); return false; } return true; }); }); if (removedIds.has(state.selectedObjectId)) state.selectedObjectId = null; state.statsWindows = state.statsWindows.filter((w) => !((w.kind === 'library' && w.id === itemId) || (w.kind === 'object' && removedIds.has(w.id)))); renderLibrary(); renderLayers(); renderCanvas(); renderStatsWindows(); syncPlayer(true); }
+function deleteLibraryItemAndInstances(itemId) { if (state.library.items.find((it) => it.id === itemId)?.type !== 'frame') recordAction('Suppression bibliothèque'); state.library.items = state.library.items.filter((it) => it.id !== itemId); if (state.selectedLibraryItemId === itemId) state.selectedLibraryItemId = null; const removedIds = new Set(); state.layers.forEach((layer) => { layer.objects = (layer.objects || []).filter((obj) => { if (obj.libraryItemId === itemId) { removedIds.add(obj.id); return false; } return true; }); }); if (removedIds.has(state.selectedObjectId)) state.selectedObjectId = null; state.statsWindows = state.statsWindows.filter((w) => !((w.kind === 'library' && w.id === itemId) || (w.kind === 'object' && removedIds.has(w.id)))); renderLibrary(); renderLayers(); renderCanvas(); renderStatsWindows(); syncPlayer(true); }
 function deleteLibraryFolderRecursive(folderId) { state.library.folders.filter((f) => f.parentId === folderId).forEach((ch) => deleteLibraryFolderRecursive(ch.id)); let fallback = state.library.folders.find((f) => f.id !== folderId); if (!fallback) { fallback = { id: nextId('lib-dir'), name: 'Général', parentId: null, collapsed: false }; state.library.folders.push(fallback); } state.library.items.forEach((it) => { if (it.folderId === folderId) it.folderId = fallback.id; }); state.library.folders = state.library.folders.filter((f) => f.id !== folderId); if (!state.library.folders.length) state.library.folders.push({ id: 'lib-root', name: 'Général', parentId: null, collapsed: false }); if (state.selectedLibraryFolderId === folderId) state.selectedLibraryFolderId = state.library.folders[0].id; }
 
 let dragPayload = null;
+// Haut du titre : au-dessus ; bas : en dessous ; milieu : à l'intérieur
+function folderDropZone(e, hdr) {
+  const r = hdr.getBoundingClientRect(), y = (e.clientY - r.top) / Math.max(1, r.height);
+  return y < 0.35 ? 'before' : y > 0.65 ? 'after' : 'inside';
+}
+function moveLibraryFolder(movedId, targetId, zone) {
+  if (isDescendantLibraryFolder(targetId, movedId)) return;
+  const list = state.library.folders, moved = list.find((f) => f.id === movedId), target = list.find((f) => f.id === targetId);
+  if (!moved || !target) return;
+  list.splice(list.indexOf(moved), 1);
+  moved.parentId = target.parentId;
+  list.splice(list.indexOf(target) + (zone === 'after' ? 1 : 0), 0, moved);
+}
+// Hors d'un titre (contenu d'un dossier ou espace libre) : au-dessus ou au-dessous du dossier principal visé
+function rootDropTarget(e) {
+  const boxes = [...document.querySelectorAll('#library-tree > .lib-folder')];
+  const box = boxes.find((b) => e.clientY <= b.getBoundingClientRect().bottom) || boxes[boxes.length - 1];
+  if (!box) return null;
+  const r = box.getBoundingClientRect();
+  return { box, zone: e.clientY < r.top + r.height / 2 ? 'before' : 'after' };
+}
+function clearDropMarks() { document.querySelectorAll('#library-tree .lib-folder').forEach((b) => b.classList.remove('drop-before', 'drop-after', 'drag-over')); }
+const libraryTree = document.getElementById('library-tree');
+libraryTree.addEventListener('dragover', (e) => {
+  if (dragPayload?.kind !== 'lib-folder') return;
+  e.preventDefault(); clearDropMarks();
+  const target = rootDropTarget(e);
+  if (target && !isDescendantLibraryFolder(target.box.dataset.folderId, dragPayload.folderId)) target.box.classList.add('drop-' + target.zone);
+});
+libraryTree.addEventListener('dragleave', (e) => { if (!libraryTree.contains(e.relatedTarget)) clearDropMarks(); });
+libraryTree.addEventListener('drop', (e) => {
+  if (dragPayload?.kind !== 'lib-folder') return;
+  e.preventDefault();
+  const target = rootDropTarget(e);
+  if (target) moveLibraryFolder(dragPayload.folderId, target.box.dataset.folderId, target.zone);
+  dragPayload = null; renderLibrary();
+});
+
 function renderLibrary() {
   const tree = document.getElementById('library-tree'); tree.innerHTML = ''; const q = state.libraryQuery.trim().toLowerCase(); const visited = new Set();
   const matchesItem = (item) => !q || item.name.toLowerCase().includes(q);
@@ -1220,22 +1349,24 @@ function renderLibrary() {
     row.addEventListener('dragstart', (e) => { e.stopPropagation(); dragPayload = { kind: 'lib-item', itemId: item.id }; });
     row.addEventListener('click', (e) => { e.stopPropagation(); state.selectedLibraryItemId = item.id; state.selectedObjectId = null; openStatsWindow('library', item.id); renderLibrary(); renderLayers(); });
     row.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); openContextMenu(e.clientX, e.clientY, [{ label: 'Renommer', onClick: () => renameLibraryItem(item.id) }, { label: 'Dupliquer', onClick: () => duplicateLibraryItem(item.id) }]); });
-    const thumb = document.createElement(item.type === 'video' ? 'video' : 'img'); thumb.src = item.url; if (item.type === 'video') thumb.muted = true;
-    const name = document.createElement('span'); name.className = 'row-name'; name.textContent = item.name;
+    const isFrame = item.type === 'frame';
+    const thumb = document.createElement(isFrame ? 'span' : item.type === 'video' ? 'video' : 'img'); if (isFrame) thumb.textContent = '📋'; else thumb.src = item.url; if (item.type === 'video') thumb.muted = true;
+    const name = document.createElement('span'); name.className = 'row-name'; name.textContent = LIBRARY_MARK + item.name; name.title = isFrame ? 'Cadre personnalisé (ne se pose pas sur le canevas)' : 'Objet de la bibliothèque';
     const renBtn = document.createElement('button'); renBtn.className = 'icon-btn ren-btn'; renBtn.type = 'button'; renBtn.textContent = '✎'; renBtn.onclick = (e) => { e.stopPropagation(); renameLibraryItem(item.id); };
     const dupBtn = document.createElement('button'); dupBtn.className = 'icon-btn dup-btn'; dupBtn.type = 'button'; dupBtn.textContent = '⧉'; dupBtn.onclick = (e) => { e.stopPropagation(); duplicateLibraryItem(item.id); };
     const delBtn = document.createElement('button'); delBtn.className = 'icon-btn del-btn'; delBtn.type = 'button'; delBtn.textContent = '×'; delBtn.onclick = (e) => { e.stopPropagation(); deleteLibraryItemAndInstances(item.id); };
     row.append(thumb, name, renBtn, dupBtn, delBtn); return row;
   };
-  const renderFolderNode = (folder) => {
-    if (visited.has(folder.id) || (q && !folderHasMatch(folder.id))) return null; visited.add(folder.id);
-    const box = document.createElement('div'); box.className = 'lib-folder' + (folder.collapsed ? ' collapsed' : '');
+  const renderFolderNode = (folder, parentMatched = false) => {
+    const all = parentMatched || Boolean(q && folder.name.toLowerCase().includes(q));
+    if (visited.has(folder.id) || (q && !all && !folderHasMatch(folder.id))) return null; visited.add(folder.id);
+    const box = document.createElement('div'); box.className = 'lib-folder' + (folder.collapsed && !q ? ' collapsed' : ''); box.dataset.folderId = folder.id;
     const hdr = document.createElement('div'); hdr.className = 'lib-folder-hdr'; if (state.selectedLibraryFolderId === folder.id) hdr.style.outline = '1px solid var(--accent)';
     hdr.addEventListener('click', (e) => { e.stopPropagation(); state.selectedLibraryFolderId = folder.id; renderLibrary(); });
     hdr.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); openContextMenu(e.clientX, e.clientY, [{ label: 'Renommer', onClick: () => renameLibraryFolder(folder.id) }, { label: 'Dupliquer', onClick: () => { duplicateLibraryFolderRecursive(folder.id); renderLibrary(); } }]); });
-    hdr.addEventListener('dragover', (e) => { e.preventDefault(); e.stopPropagation(); if (dragPayload?.kind === 'lib-folder' && isDescendantLibraryFolder(folder.id, dragPayload.folderId)) return; box.classList.add('drag-over'); });
-    hdr.addEventListener('dragleave', () => box.classList.remove('drag-over'));
-    hdr.addEventListener('drop', async (e) => { e.preventDefault(); e.stopPropagation(); box.classList.remove('drag-over'); if (dragPayload?.kind === 'media') { const file = dragPayload.file; dragPayload = null; const size = await detectNaturalSize(file); addMediaToLibrary(file, folder.id, null, size); renderLibrary(); } else if (dragPayload?.kind === 'lib-item') { const item = state.library.items.find((it) => it.id === dragPayload.itemId); if (item) item.folderId = folder.id; dragPayload = null; renderLibrary(); } else if (dragPayload?.kind === 'lib-folder') { const movedId = dragPayload.folderId; dragPayload = null; if (isDescendantLibraryFolder(folder.id, movedId)) return; const moved = state.library.folders.find((f) => f.id === movedId); if (moved) moved.parentId = folder.id; renderLibrary(); } });
+    hdr.addEventListener('dragover', (e) => { e.preventDefault(); e.stopPropagation(); if (dragPayload?.kind === 'lib-folder' && isDescendantLibraryFolder(folder.id, dragPayload.folderId)) return; const zone = dragPayload?.kind === 'lib-folder' ? folderDropZone(e, hdr) : 'inside'; box.classList.toggle('drop-before', zone === 'before'); box.classList.toggle('drop-after', zone === 'after'); box.classList.toggle('drag-over', zone === 'inside'); });
+    hdr.addEventListener('dragleave', () => box.classList.remove('drag-over', 'drop-before', 'drop-after'));
+    hdr.addEventListener('drop', async (e) => { e.preventDefault(); e.stopPropagation(); box.classList.remove('drag-over', 'drop-before', 'drop-after'); const zone = folderDropZone(e, hdr); if (dragPayload?.kind === 'lib-folder' && zone !== 'inside') { moveLibraryFolder(dragPayload.folderId, folder.id, zone); dragPayload = null; renderLibrary(); return; } if (dragPayload?.kind === 'media') { const file = dragPayload.file; dragPayload = null; const size = await detectNaturalSize(file); addMediaToLibrary(file, folder.id, null, size); renderLibrary(); } else if (dragPayload?.kind === 'lib-item') { const item = state.library.items.find((it) => it.id === dragPayload.itemId); if (item) item.folderId = folder.id; dragPayload = null; renderLibrary(); } else if (dragPayload?.kind === 'lib-folder') { const movedId = dragPayload.folderId; dragPayload = null; if (isDescendantLibraryFolder(folder.id, movedId)) return; const moved = state.library.folders.find((f) => f.id === movedId); if (moved) moved.parentId = folder.id; renderLibrary(); } });
     hdr.draggable = true; hdr.addEventListener('dragstart', (e) => { e.stopPropagation(); dragPayload = { kind: 'lib-folder', folderId: folder.id }; });
     const chev = document.createElement('span'); chev.textContent = folder.collapsed ? '▸' : '▾'; chev.onclick = (e) => { e.stopPropagation(); folder.collapsed = !folder.collapsed; renderLibrary(); };
     const name = document.createElement('span'); name.className = 'row-name'; name.textContent = '📁 ' + folder.name;
@@ -1243,8 +1374,8 @@ function renderLibrary() {
     const delFolderBtn = document.createElement('button'); delFolderBtn.className = 'icon-btn del-btn'; delFolderBtn.type = 'button'; delFolderBtn.textContent = '×'; delFolderBtn.onclick = (e) => { e.stopPropagation(); deleteLibraryFolderRecursive(folder.id); renderLibrary(); };
     hdr.append(chev, name, renBtn, delFolderBtn); box.appendChild(hdr);
     const childrenWrap = document.createElement('div'); childrenWrap.className = 'lib-folder-children';
-    state.library.folders.filter((f) => f.parentId === folder.id).forEach((sub) => { const subNode = renderFolderNode(sub); if (subNode) childrenWrap.appendChild(subNode); });
-    state.library.items.filter((it) => it.folderId === folder.id && matchesItem(it)).forEach((it) => childrenWrap.appendChild(renderItemRow(it)));
+    state.library.folders.filter((f) => f.parentId === folder.id).forEach((sub) => { const subNode = renderFolderNode(sub, all); if (subNode) childrenWrap.appendChild(subNode); });
+    state.library.items.filter((it) => it.folderId === folder.id && (all || matchesItem(it))).forEach((it) => childrenWrap.appendChild(renderItemRow(it)));
     box.appendChild(childrenWrap); return box;
   };
   state.library.folders.filter((f) => !f.parentId).forEach((root) => { const node = renderFolderNode(root); if (node) tree.appendChild(node); });
@@ -1261,6 +1392,8 @@ document.getElementById('library-search').oninput = (e) => { state.libraryQuery 
 
 function traceShape(ctx, s) { ctx.beginPath(); if (s.shape === 'ellipse') ctx.ellipse(s.x + s.w / 2, s.y + s.h / 2, Math.abs(s.w / 2), Math.abs(s.h / 2), 0, 0, Math.PI * 2); else ctx.rect(s.x, s.y, s.w, s.h); }
 function drawGrid() {
+  // La découpe hexagonale suit le type de grille
+  document.querySelectorAll('.map-object').forEach((el) => { const found = findObject(el.dataset.objId); if (found) applyShape(el, found.obj); });
   const canvas = document.getElementById('grid-canvas'); canvas.width = worldWidth; canvas.height = worldHeight;
   const ctx = canvas.getContext('2d'); ctx.clearRect(0, 0, worldWidth, worldHeight);
   const gridLayer = state.layers.find((l) => l.isGrid); if (!gridLayer || !gridLayer.visible) return;
@@ -1280,6 +1413,7 @@ function drawGrid() {
 const fogOffscreen = document.createElement('canvas'), fogOffCtx = fogOffscreen.getContext('2d');
 const fogBlurCanvas = document.createElement('canvas'), fogBlurCtx = fogBlurCanvas.getContext('2d');
 let draftFogOp = null;
+function isExtraFog(layer) { return Boolean(layer?.isFog && layer.id !== 'layer-fog'); }
 function getActiveFogLayer() {
   return state.layers.find((l) => l.isFog && l.id === state.activeLayerId) || null;
 }
@@ -1288,8 +1422,9 @@ function drawFog() {
   const canvas = document.getElementById('fog-canvas'); canvas.width = worldWidth; canvas.height = worldHeight;
   const ctx = canvas.getContext('2d'); ctx.clearRect(0, 0, worldWidth, worldHeight);
   const fogLayers = state.layers.filter((l) => l.isFog && l.visible);
+  stage.querySelectorAll('.fog-view').forEach((c) => c.remove());
   if (!fogLayers.length || (IS_PLAYER_MODE && state.playerConfig && state.playerConfig.showFog === false)) { canvas.classList.remove('drawing'); return; }
-  canvas.style.zIndex = (state.layers.length - state.layers.findIndex((l) => l.isFog)) * 1000;
+  canvas.style.zIndex = 9000; // zone de dessin et aperçu seulement
   const active = getActiveFogLayer();
   canvas.classList.toggle('drawing', Boolean(!IS_PLAYER_MODE && active && active.visible && !active.locked && !state.activeTool));
   stage.classList.toggle('fog-drawing', canvas.classList.contains('drawing'));
@@ -1301,7 +1436,11 @@ function drawFog() {
       fogOffCtx.fillStyle = fogLayer.fogColor || CANVAS_BG; traceShape(fogOffCtx, op); fogOffCtx.fill(); fogOffCtx.restore();
     }
     const blurPx = Math.max(0, Number(fogLayer.fogBlur) || 0);
-    ctx.save(); ctx.globalAlpha = clampFogOpacity(fogLayer.fogOpacity);
+    const view = document.createElement('canvas'); view.className = 'fog-view'; view.width = worldWidth; view.height = worldHeight;
+    view.style.zIndex = (state.layers.length - state.layers.indexOf(fogLayer)) * 1000;
+    stage.appendChild(view);
+    const ctx = view.getContext('2d');
+    ctx.save(); ctx.globalAlpha = clampFogOpacity(IS_PLAYER_MODE ? fogLayer.fogOpacity : fogLayer.fogAdminOpacity ?? 0.4);
     if (blurPx > 0) {
       fogBlurCanvas.width = worldWidth; fogBlurCanvas.height = worldHeight; fogBlurCtx.clearRect(0, 0, worldWidth, worldHeight);
       fogBlurCtx.filter = `blur(${blurPx}px)`; fogBlurCtx.drawImage(fogOffscreen, 0, 0);
@@ -1343,6 +1482,73 @@ function showSnapMarkers(snap) {
 }
 
 let lastObjClick = { id: null, time: 0 };
+function isHexGrid() { return state.layers.find((l) => l.isGrid)?.grid.type === 'hex'; }
+// Coin de grille le plus proche du bas droit de l'objet, le haut gauche restant fixe
+function getSizeSnap(obj) {
+  const size = Number(state.layers.find((l) => l.isGrid)?.grid.size) || 60;
+  const from = { x: obj.x + obj.width, y: obj.y + obj.height };
+  const corners = [];
+  if (!isHexGrid()) {
+    corners.push({ x: Math.max(Math.round(from.x / size), Math.floor(obj.x / size) + 1) * size, y: Math.max(Math.round(from.y / size), Math.floor(obj.y / size) + 1) * size });
+  } else {
+    const r = size / 2, w = Math.sqrt(3) * r, baseRow = Math.round(from.y / (1.5 * r));
+    for (let row = baseRow - 2; row <= baseRow + 2; row++) {
+      const shift = row % 2 ? w / 2 : 0, baseCol = Math.round((from.x - shift) / w);
+      for (let col = baseCol - 2; col <= baseCol + 2; col++) for (let i = 0; i < 6; i++) {
+        const a = Math.PI / 180 * (60 * i - 30);
+        corners.push({ x: col * w + shift + r * Math.cos(a), y: row * 1.5 * r + r * Math.sin(a) });
+      }
+    }
+  }
+  const valid = corners.filter((c) => c.x - obj.x >= 20 && c.y - obj.y >= 20);
+  const to = (valid.length ? valid : corners).reduce((best, c) => (Math.hypot(c.x - from.x, c.y - from.y) < Math.hypot(best.x - from.x, best.y - from.y) ? c : best));
+  return { from, to, width: Math.max(20, to.x - obj.x), height: Math.max(20, to.y - obj.y) };
+}
+function objectGridMenu(obj, layer) {
+  const toggle = (prop, label) => ({ label: (obj[prop] ? '✓ ' : '') + label, onClick: () => { recordAction(label); obj[prop] = !obj[prop]; renderCanvas(); syncPlayer(true); } });
+  return [toggle('snapToGrid', 'Aimanter'), ...(isHexGrid() && obj.shapeType !== 'text' ? [toggle('hexClip', 'Découper en hexagone')] : [])];
+}
+function applyShape(el, obj) {
+  el.style.transform = obj.rotation ? `rotate(${obj.rotation}deg)` : '';
+  const radius = obj.round ? `${obj.round / 2}%` : '';
+  let clip = '';
+  if (obj.hexClip && isHexGrid()) {
+    const r = Math.min(obj.height / 2, obj.width / Math.sqrt(3));
+    clip = `polygon(${[0, 1, 2, 3, 4, 5].map((i) => { const a = Math.PI / 180 * (60 * i - 30); return `${(obj.width / 2 + r * Math.cos(a)).toFixed(1)}px ${(obj.height / 2 + r * Math.sin(a)).toFixed(1)}px`; }).join(', ')})`;
+  }
+  el.querySelectorAll(':scope > img, :scope > video, :scope > svg').forEach((m) => { m.style.borderRadius = radius; m.style.clipPath = clip; });
+  el.querySelector(':scope > .obj-contour')?.remove();
+  if (!obj.contour) return;
+  const frame = document.createElement('div'); frame.className = 'obj-contour';
+  const color = obj.contourColor || '#ffffff';
+  if (clip) {
+    const points = clip.slice(8, -1).replace(/px/g, '');
+    frame.innerHTML = `<svg viewBox="0 0 ${obj.width} ${obj.height}" preserveAspectRatio="none"><polygon points="${points.split(', ').map((p) => p.replace(' ', ',')).join(' ')}" fill="none" stroke-width="3"/></svg>`;
+    frame.querySelector('polygon').setAttribute('stroke', color);
+  } else { frame.style.border = `3px solid ${color}`; frame.style.borderRadius = radius; }
+  frame.style.opacity = '0.5';
+  el.appendChild(frame);
+}
+function resetObjectShape(obj, layer) {
+  if (layer.locked || obj.lockSize) { setStatus('Objet verrouillé'); return; }
+  recordAction(`Réinitialisation ${obj.name}`);
+  const lib = state.library.items.find((it) => it.id === obj.libraryItemId);
+  obj.width = obj.baseWidth || lib?.width || 160; obj.height = obj.baseHeight || lib?.height || 160; obj.rotation = 0;
+  renderCanvas(); syncPlayer(true);
+}
+const videoCache = new Map();
+// Recréer une vidéo la fait disparaître le temps du chargement : on réutilise le même élément
+function canvasMedia(obj) {
+  if (obj.type !== 'video') { const img = document.createElement('img'); img.src = obj.url; return img; }
+  let video = videoCache.get(obj.id);
+  if (!video || video.dataset.url !== obj.url) {
+    video = document.createElement('video'); video.autoplay = true; video.loop = true; video.muted = true; video.src = obj.url; video.dataset.url = obj.url;
+    videoCache.set(obj.id, video);
+  }
+  // Le son sort uniquement par la fenêtre Joueur
+  video.muted = !(IS_PLAYER_MODE && obj.sound);
+  return video;
+}
 function renderCanvas() {
   const container = document.getElementById('objects-layer'); container.innerHTML = '';
   const totalLayers = state.layers.length;
@@ -1355,7 +1561,7 @@ function renderCanvas() {
       const el = document.createElement('div');
       el.dataset.objId = obj.id;
       const isLocked = Boolean(obj.lockPosition || obj.lockSize);
-      el.className = 'map-object' + (!IS_PLAYER_MODE && obj.id === state.selectedObjectId ? ' selected' : '') + (obj.lockSize ? ' size-locked' : '') + (obj.lockPosition ? ' pos-locked' : '') + (obj.shapeType === 'text' ? ' shape-text' : '');
+      el.className = 'map-object' + (!IS_PLAYER_MODE && obj.id === state.selectedObjectId ? ' selected' : '') + (obj.lockSize ? ' size-locked' : '') + (obj.lockPosition ? ' pos-locked' : '') + (!IS_PLAYER_MODE && (layer.locked || isLocked) ? ' locked-out' : '') + (obj.shapeType === 'text' ? ' shape-text' : '');
       el.style.left = obj.x + 'px'; el.style.top = obj.y + 'px'; el.style.width = obj.width + 'px'; el.style.height = obj.height + 'px'; el.style.zIndex = baseZ + (layer.objects.length - oIdx);
       if (obj.type === 'shape') {
         if (obj.shapeType === 'text') {
@@ -1365,13 +1571,30 @@ function renderCanvas() {
           el.style.fontWeight = '700';
         } else el.appendChild(buildShapeSvg(obj));
       } else {
-        const media = document.createElement(obj.type === 'video' ? 'video' : 'img'); media.src = obj.url; if (obj.type === 'video') { media.autoplay = true; media.loop = true; media.muted = true; }
+        const media = canvasMedia(obj);
         el.appendChild(media);
       }
+      applyShape(el, obj);
       if (obj.showName && (!IS_PLAYER_MODE || showNamesGlobal)) { const lbl = document.createElement('div'); lbl.className = 'obj-label'; lbl.textContent = obj.name; el.appendChild(lbl); }
       if (!IS_PLAYER_MODE) {
         const handle = document.createElement('div'); handle.className = 'resize-handle'; el.appendChild(handle);
-        el.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); selectObject(obj.id, layer.id, false); openContextMenu(e.clientX, e.clientY, [{ label: 'Renommer', onClick: () => renameLayerObject(obj.id, layer.id) }, { label: 'Dupliquer', onClick: () => duplicateObjectOnLayer(obj.id, layer.id) }]); });
+        const rotator = document.createElement('div'); rotator.className = 'rotate-handle'; rotator.title = 'Tourner (Maj : par pas de 15°)'; el.appendChild(rotator);
+        rotator.addEventListener('mousedown', (e) => {
+          if (state.activeTool || e.button !== 0) return;
+          e.stopPropagation(); e.preventDefault();
+          if (layer.locked || isLocked) return;
+          recordAction(`Rotation ${obj.name}`);
+          const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+          const onMove = (ev) => {
+            let angle = Math.atan2(ev.clientY - cy, ev.clientX - cx) * 180 / Math.PI + 90;
+            if (ev.shiftKey) angle = Math.round(angle / 15) * 15;
+            obj.rotation = Math.round((angle + 360) % 360);
+            applyShape(el, obj);
+          };
+          const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); syncPlayer(true); };
+          window.addEventListener('mousemove', onMove); window.addEventListener('mouseup', onUp);
+        });
+        el.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); selectObject(obj.id, layer.id, false); openContextMenu(e.clientX, e.clientY, [{ label: 'Renommer', onClick: () => renameLayerObject(obj.id, layer.id) }, { label: 'Dupliquer', onClick: () => duplicateObjectOnLayer(obj.id, layer.id) }, { label: 'Réinitialiser taille et rotation', onClick: () => resetObjectShape(obj, layer) }, ...objectGridMenu(obj, layer)]); });
         el.addEventListener('mousedown', (e) => {
           if (state.activeTool || e.button !== 0 || e.target === handle) return;
           e.stopPropagation();
@@ -1414,11 +1637,15 @@ function renderCanvas() {
           recordAction(`Redimensionnement ${obj.name}`);
           const sx = e.clientX, sy = e.clientY, ow = obj.width, oh = obj.height, ratio = ow / Math.max(1, oh);
           const onMove = (ev) => {
-            let nw = Math.max(20, ow + (ev.clientX - sx) / state.adminCamera.scale);
-            let nh = Math.max(20, oh + (ev.clientY - sy) / state.adminCamera.scale);
+            // La souris est ramenée dans le repère de l'objet tourné
+            const a = (obj.rotation || 0) * Math.PI / 180, dx = (ev.clientX - sx) / state.adminCamera.scale, dy = (ev.clientY - sy) / state.adminCamera.scale;
+            let nw = Math.max(20, ow + dx * Math.cos(a) + dy * Math.sin(a));
+            let nh = Math.max(20, oh - dx * Math.sin(a) + dy * Math.cos(a));
             if (!obj.keepRatio) nh = Math.max(20, nw / ratio);
             obj.width = Math.round(nw); obj.height = Math.round(nh);
             el.style.width = obj.width + 'px'; el.style.height = obj.height + 'px';
+            applyShape(el, obj);
+            if (obj.snapToGrid) showSnapMarkers(getSizeSnap(obj));
             if (obj.type === 'shape' && obj.shapeType !== 'text') {
               const oldSvg = el.querySelector('svg');
               if (oldSvg) oldSvg.replaceWith(buildShapeSvg(obj));
@@ -1427,6 +1654,12 @@ function renderCanvas() {
           const onUp = () => {
             window.removeEventListener('mousemove', onMove);
             window.removeEventListener('mouseup', onUp);
+            clearSnapMarkers();
+            if (obj.snapToGrid) {
+              const snap = getSizeSnap(obj);
+              obj.width = Math.round(snap.width); obj.height = Math.round(snap.height);
+              renderCanvas();
+            }
             syncPlayer(true);
             setStatus(`${obj.name} redimensionné`);
           };
@@ -1436,6 +1669,10 @@ function renderCanvas() {
       }
       container.appendChild(el);
     });
+  });
+  videoCache.forEach((video, id) => {
+    if (!container.contains(video)) videoCache.delete(id);
+    else if (video.paused && video.readyState > 2) video.play().catch(() => {});
   });
   drawGrid(); drawFog(); applyCamera();
 }
@@ -1467,21 +1704,35 @@ function pulseActiveLayerDanger(msg) {
   if (card) { card.classList.remove('pulse-danger'); void card.offsetWidth; card.classList.add('pulse-danger'); setTimeout(() => card.classList.remove('pulse-danger'), 1800); }
   setStatus(msg);
 }
+const LIBRARY_MARK = '◆ ';
+// Deux objets d'une même carte n'ont pas le même nom : les suivants reçoivent _1, _2...
+function uniqueObjectName(name, self = null) {
+  const used = new Set(state.layers.flatMap((l) => l.objects).filter((o) => o !== self).map((o) => o.name));
+  if (!used.has(name)) return name;
+  const base = name.replace(/_\d+$/, '');
+  let n = 1;
+  while (used.has(`${base}_${n}`)) n++;
+  return `${base}_${n}`;
+}
+
 function spawnObjectOnLayer(source, layer, x, y, libraryItemId = null) {
   recordAction(`Ajout ${source.name}`);
   const obj = {
     id: nextId('obj'),
     libraryItemId: libraryItemId || source.id || null,
-    name: source.name,
+    name: uniqueObjectName(source.name),
     url: source.url,
     type: source.type,
     x: Math.round(x), y: Math.round(y),
     width: source.width || 160, height: source.height || 160,
+    round: source.round || 0,
+    baseWidth: source.width || 160, baseHeight: source.height || 160,
     keepRatio: source.keepRatio !== undefined ? source.keepRatio : false,
     lockSize: false,
     lockPosition: false,
-    showName: source.showName !== undefined ? source.showName : true,
-    stats: Array.isArray(source.stats) ? source.stats.map((s) => ({ key: s.key, value: s.value })) : [{ key: 'PV', value: '10' }]
+    showName: !layer.isBg && Boolean(source.showName),
+    snapToGrid: Boolean(source.snapToGrid), contour: Boolean(source.contour), contourColor: source.contourColor || '#ffffff',
+    stats: Array.isArray(source.stats) ? source.stats.map((s) => ({ ...s })) : [{ key: 'PV', value: '10' }]
   };
   layer.objects.unshift(obj); selectObject(obj.id, layer.id, false); renderLayers(); renderCanvas(); syncPlayer(true); setStatus(`${obj.name} ajouté`);
 }
@@ -1492,7 +1743,7 @@ stage.addEventListener('drop', async (e) => {
   if (!activeLayer || activeLayer.isFog || activeLayer.isGrid) { dragPayload = null; pulseActiveLayerDanger("Impossible d'ajouter un élément sur le Brouillard de Guerre"); return; }
   if (activeLayer.locked) { dragPayload = null; pulseActiveLayerDanger(`Calque "${activeLayer.name}" verrouillé`); return; }
   const rect = stage.getBoundingClientRect(); const x = (e.clientX - rect.left) / state.adminCamera.scale - 80, y = (e.clientY - rect.top) / state.adminCamera.scale - 80;
-  if (dragPayload?.kind === 'lib-item') { const libItem = state.library.items.find((it) => it.id === dragPayload.itemId); dragPayload = null; if (libItem) spawnObjectOnLayer(libItem, activeLayer, x, y, libItem.id); return; }
+  if (dragPayload?.kind === 'lib-item') { const libItem = state.library.items.find((it) => it.id === dragPayload.itemId); dragPayload = null; if (libItem?.type === 'frame') setStatus('Un cadre personnalisé reste dans la bibliothèque'); else if (libItem) spawnObjectOnLayer(libItem, activeLayer, x, y, libItem.id); return; }
   if (dragPayload?.kind === 'media') { const file = dragPayload.file; dragPayload = null; const size = await detectNaturalSize(file); const libItem = addMediaToLibrary(file, state.selectedLibraryFolderId || 'lib-root', null, size); spawnObjectOnLayer(libItem, activeLayer, x, y, libItem.id); renderLibrary(); }
 });
 
@@ -1513,13 +1764,13 @@ function toggleObjectLock(objId, layerId) {
 
 function renameLayerObject(objId, layerId) { const layer = state.layers.find((l) => l.id === layerId); const obj = layer?.objects.find((o) => o.id === objId); if (!obj) return; openRenameDialog("Renommer l'objet", obj.name, (n) => { recordAction('Renommage objet'); obj.name = n; renderLayers(); renderCanvas(); renderStatsWindows(); syncPlayer(true); }); }
 function deleteObjectFromCanvas(objId, layerId) { const layer = state.layers.find((l) => l.id === layerId); if (!layer) return; recordAction('Suppression objet'); layer.objects = layer.objects.filter((o) => o.id !== objId); if (state.selectedObjectId === objId) state.selectedObjectId = null; state.statsWindows = state.statsWindows.filter((w) => !(w.kind === 'object' && w.id === objId)); renderLayers(); renderCanvas(); renderStatsWindows(); syncPlayer(true); setStatus('Objet supprimé'); }
-function duplicateObjectOnLayer(objId, layerId) { const layer = state.layers.find((l) => l.id === layerId); const src = layer?.objects.find((o) => o.id === objId); if (!src) return; recordAction('Duplication objet'); const copy = { ...src, id: nextId('obj'), name: `${stripNumericSuffix(src.name)}_1`, x: src.x + 28, y: src.y + 28, lockPosition: false, lockSize: false, points: src.points ? src.points.map((p) => ({ ...p })) : undefined, stats: src.stats.map((s) => ({ key: s.key, value: s.value })) }; layer.objects.unshift(copy); selectObject(copy.id, layer.id, false); renderLayers(); renderCanvas(); syncPlayer(true); setStatus('Objet dupliqué'); }
+function duplicateObjectOnLayer(objId, layerId) { const layer = state.layers.find((l) => l.id === layerId); const src = layer?.objects.find((o) => o.id === objId); if (!src) return; recordAction('Duplication objet'); const copy = { ...src, id: nextId('obj'), name: `${stripNumericSuffix(src.name)}_1`, x: src.x + 28, y: src.y + 28, lockPosition: false, lockSize: false, points: src.points ? src.points.map((p) => ({ ...p })) : undefined, stats: src.stats.map((s) => ({ ...s })) }; layer.objects.unshift(copy); selectObject(copy.id, layer.id, false); renderLayers(); renderCanvas(); syncPlayer(true); setStatus('Objet dupliqué'); }
 function renameLayer(layerId) { const layer = state.layers.find((l) => l.id === layerId); if (!layer) return; openRenameDialog('Renommer le calque', layer.name, (n) => { recordAction('Renommage calque'); layer.name = n; renderLayers(); renderPlayerConfig(); renderStatsWindows(); syncPlayer(true); }); }
 function duplicateLayer(layerId) {
   const idx = state.layers.findIndex((l) => l.id === layerId); const src = state.layers[idx]; if (!src) return;
   if (src.isFog) {
     recordAction('Duplication brouillard');
-    const base = src.name.replace(/_\d+$/, ''); let n = 1; while (state.layers.some((l) => l.name === `${base}_${n}`)) n++;
+    const base = 'Brouillard'; let n = 1; while (state.layers.some((l) => l.name === `${base}_${n}`)) n++;
     const fogCopy = { ...src, id: nextId('layer'), name: `${base}_${n}`, visible: true, locked: false, fogOps: [], objects: [] };
     state.layers.splice(idx, 0, fogCopy); state.activeLayerId = fogCopy.id; state.selectedObjectId = null;
     renderLayers(); renderCanvas(); openStatsWindow('layer', fogCopy.id); syncPlayer(true); setStatus(`${fogCopy.name} créé`);
@@ -1527,7 +1778,7 @@ function duplicateLayer(layerId) {
   }
   if (isProtectedLayer(src)) return;
   recordAction('Duplication calque');
-  const copy = { id: nextId('layer'), name: `${src.name}_1`, visible: src.visible, locked: src.locked, objectsCollapsed: false, color: src.color, objects: (src.objects || []).map((o) => ({ ...o, id: nextId('obj'), x: o.x + 24, y: o.y + 24, stats: (o.stats || []).map((s) => ({ key: s.key, value: s.value })) })) };
+  const copy = { id: nextId('layer'), name: `${src.name}_1`, visible: src.visible, locked: src.locked, objectsCollapsed: false, color: src.color, objects: (src.objects || []).map((o) => ({ ...o, id: nextId('obj'), x: o.x + 24, y: o.y + 24, stats: (o.stats || []).map((s) => ({ ...s })) })) };
   state.layers.splice(idx, 0, copy); state.activeLayerId = copy.id; state.playerConfig.layers[copy.id] = true; renderLayers(); renderCanvas(); renderPlayerConfig(); syncPlayer(true);
 }
 function deleteLayer(layerId) {
@@ -1548,7 +1799,7 @@ function deleteLayer(layerId) {
 }
 
 function paintLayerCard(card, layer) {
-  const c = layer.color;
+  const c = layerColor(layer);
   card.style.borderColor = c || '';
   card.style.background = c ? c + '26' : '';
   card.style.boxShadow = c && layer.id === state.activeLayerId ? `0 0 0 2px ${c}` : '';
@@ -1571,27 +1822,44 @@ function setObjectColor(obj, color) {
   renderLayers(); renderStatsWindows();
 }
 
+const EYE_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+function playerEye(shown, onToggle) {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'icon-btn eye-btn player-eye' + (shown ? ' on' : '');
+  b.title = shown ? 'Cacher aux joueurs' : 'Montrer aux joueurs'; b.innerHTML = EYE_SVG;
+  b.onclick = (e) => { e.stopPropagation(); recordAction('Visibilité joueurs'); onToggle(); renderLayers(); renderPlayerConfig(); syncPlayer(true); };
+  return b;
+}
+// Les calques ordinaires partagent le réglage du cadre « Vue Joueur »
+function layerShownToPlayers(layer) { return layer.isGrid || layer.isFog ? !layer.playerHidden : state.playerConfig?.layers?.[layer.id] !== false; }
+function toggleLayerForPlayers(layer) {
+  if (layer.isGrid || layer.isFog) layer.playerHidden = !layer.playerHidden;
+  else state.playerConfig.layers[layer.id] = !layerShownToPlayers(layer);
+}
+
 function renderLayers() {
   const tree = document.getElementById('layers-tree'); tree.innerHTML = ''; const q = state.layersQuery.trim().toLowerCase();
   state.layers.forEach((layer, lIdx) => {
     const layerMatches = !q || layer.name.toLowerCase().includes(q); const filteredObjs = (layer.objects || []).filter((o) => !q || layerMatches || o.name.toLowerCase().includes(q));
     if (q && !layerMatches && !filteredObjs.length) return;
     const isProt = isProtectedLayer(layer);
-    const card = document.createElement('div'); card.className = 'layer-card' + (layer.id === state.activeLayerId ? ' active' : ''); card.dataset.layerId = layer.id; card.draggable = !isProt;
-    if (!isProt || layer.isBg) {
-      if (!isProt) card.addEventListener('dragstart', (e) => { e.stopPropagation(); dragPayload = { kind: 'layer', layerId: layer.id }; });
+    const card = document.createElement('div'); card.className = 'layer-card' + (layer.id === state.activeLayerId ? ' active' : ''); card.dataset.layerId = layer.id; card.draggable = !isProt || isExtraFog(layer);
+    {
+      if (!isProt || isExtraFog(layer)) card.addEventListener('dragstart', (e) => { e.stopPropagation(); dragPayload = { kind: 'layer', layerId: layer.id }; });
       card.addEventListener('dragover', (e) => e.preventDefault());
       card.addEventListener('drop', (e) => {
-        e.preventDefault(); e.stopPropagation(); if (!dragPayload || (layer.isBg && dragPayload.kind !== 'obj')) return; recordAction('Déplacement calque/objet');
+        e.preventDefault(); e.stopPropagation(); if (!dragPayload) return;
+        const draggedFog = dragPayload.kind === 'layer' && isExtraFog(state.layers.find((l) => l.id === dragPayload.layerId));
+        recordAction('Déplacement calque/objet');
         if (dragPayload.kind === 'layer') {
           const fromIdx = state.layers.findIndex((l) => l.id === dragPayload.layerId);
-          if (fromIdx === -1 || isProtectedLayer(state.layers[fromIdx])) { dragPayload = null; return; }
+          if (fromIdx === -1 || (isProtectedLayer(state.layers[fromIdx]) && !draggedFog)) { dragPayload = null; return; }
           const [moved] = state.layers.splice(fromIdx, 1); state.layers.splice(lIdx, 0, moved);
           const norm = normalizeLayerStack(state.layers, state.playerConfig); state.layers = norm.layers; state.playerConfig = norm.playerConfig;
         } else if (dragPayload.kind === 'obj' && !layer.isGrid && !layer.isFog) {
           const fromLayer = state.layers.find((l) => l.id === dragPayload.fromLayerId);
           const fromIdx = fromLayer.objects.findIndex((o) => o.id === dragPayload.objId);
           const [moved] = fromLayer.objects.splice(fromIdx, 1); layer.objects.unshift(moved);
+          if (layer.isBg && fromLayer !== layer) moved.showName = false;
         }
         dragPayload = null; renderLayers(); renderCanvas(); renderStatsWindows(); renderPlayerConfig(); syncPlayer(true);
       });
@@ -1619,14 +1887,14 @@ function renderLayers() {
     const renBtn = document.createElement('button'); renBtn.className = 'icon-btn ren-btn'; renBtn.type = 'button'; renBtn.textContent = '✎'; renBtn.onclick = (e) => { e.stopPropagation(); renameLayer(layer.id); };
     const dupBtn = document.createElement('button'); dupBtn.className = 'icon-btn dup-btn'; dupBtn.type = 'button'; dupBtn.textContent = '⧉'; dupBtn.disabled = isProt && !layer.isFog; dupBtn.onclick = (e) => { e.stopPropagation(); duplicateLayer(layer.id); };
     const eyeBtn = document.createElement('button'); eyeBtn.className = 'icon-btn'; eyeBtn.type = 'button'; eyeBtn.textContent = layer.visible ? '👁' : '🚫'; eyeBtn.onclick = (e) => { e.stopPropagation(); recordAction('Visibilité calque'); layer.visible = !layer.visible; renderLayers(); renderCanvas(); syncPlayer(true); };
-    const colorInput = document.createElement('input'); colorInput.type = 'color'; colorInput.className = 'layer-color'; colorInput.title = 'Couleur du calque (clic droit sur le calque pour la retirer)'; colorInput.value = layer.color || '#384052';
+    const colorInput = document.createElement('input'); colorInput.type = 'color'; colorInput.className = 'layer-color'; colorInput.title = 'Couleur du calque (clic droit sur le calque pour la retirer)'; colorInput.value = layerColor(layer) || '#384052';
     let colorRecorded = false;
     colorInput.onclick = (e) => e.stopPropagation();
     // Pas de reconstruction pendant le choix, sinon le sélecteur de couleur se ferme
     colorInput.oninput = () => { if (!colorRecorded) { recordAction('Couleur calque'); colorRecorded = true; } layer.color = colorInput.value; paintLayerCard(card, layer); renderStatsWindows(); };
     row.append(colorInput, nameSpan, renBtn, dupBtn);
-    if (!layer.isGrid && !layer.isFog) { const lockBtn = document.createElement('button'); lockBtn.className = 'icon-btn'; lockBtn.type = 'button'; lockBtn.textContent = layer.locked ? '🔒' : '🔓'; lockBtn.onclick = (e) => { e.stopPropagation(); layer.locked = !layer.locked; renderLayers(); drawFog(); }; row.append(lockBtn); }
-    row.append(eyeBtn);
+    if (!layer.isGrid && !layer.isFog) { const lockBtn = document.createElement('button'); lockBtn.className = 'icon-btn'; lockBtn.type = 'button'; lockBtn.textContent = layer.locked ? '🔒' : '🔓'; lockBtn.onclick = (e) => { e.stopPropagation(); layer.locked = !layer.locked; renderLayers(); renderCanvas(); }; row.append(lockBtn); }
+    row.append(eyeBtn, playerEye(layerShownToPlayers(layer), () => toggleLayerForPlayers(layer)));
     if (isDeletableLayer(layer)) {
       const delLayerBtn = document.createElement('button'); delLayerBtn.className = 'icon-btn del-btn'; delLayerBtn.type = 'button'; delLayerBtn.title = 'Supprimer le calque'; delLayerBtn.textContent = '×';
       delLayerBtn.onclick = (e) => { e.stopPropagation(); deleteLayer(layer.id); };
@@ -1634,19 +1902,19 @@ function renderLayers() {
     }
     card.appendChild(row);
     if (!layer.isGrid && !layer.isFog && filteredObjs.length) {
-      const list = document.createElement('div'); list.className = 'obj-list' + (layer.objectsCollapsed ? ' collapsed' : '');
+      const list = document.createElement('div'); list.className = 'obj-list' + (layer.objectsCollapsed && !q ? ' collapsed' : '');
       filteredObjs.forEach((obj) => {
         const isObjLocked = Boolean(obj.lockPosition || obj.lockSize);
         const oRow = document.createElement('div'); oRow.className = 'obj-row' + (obj.id === state.selectedObjectId ? ' selected' : ''); oRow.draggable = true; oRow.dataset.objId = obj.id;
-        const objColor = document.createElement('input'); objColor.type = 'color'; objColor.className = 'layer-color'; objColor.title = "Couleur de l'objet dans les calques (clic droit pour la retirer)"; objColor.value = obj.uiColor || layer.color || '#384052';
+        const objColor = document.createElement('input'); objColor.type = 'color'; objColor.className = 'layer-color'; objColor.title = "Couleur de l'objet dans les calques (clic droit pour la retirer)"; objColor.value = obj.uiColor || layerColor(layer) || '#384052';
         let objColorRecorded = false;
         objColor.onclick = (e) => e.stopPropagation();
         objColor.oninput = () => { if (!objColorRecorded) { recordAction('Couleur objet (calques)'); objColorRecorded = true; } obj.uiColor = objColor.value; paintLayerCard(card, layer); renderStatsWindows(); };
         oRow.addEventListener('dragstart', (e) => { e.stopPropagation(); dragPayload = { kind: 'obj', objId: obj.id, fromLayerId: layer.id }; });
         oRow.addEventListener('dragover', (e) => e.preventDefault());
-        oRow.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); if (!dragPayload || dragPayload.kind !== 'obj' || dragPayload.objId === obj.id) return; recordAction('Ordre objet'); const fromLayer = state.layers.find((l) => l.id === dragPayload.fromLayerId); const fromIdx = fromLayer.objects.findIndex((o) => o.id === dragPayload.objId); const [moved] = fromLayer.objects.splice(fromIdx, 1); layer.objects.splice(layer.objects.indexOf(obj), 0, moved); dragPayload = null; renderStatsWindows(); renderLayers(); renderCanvas(); syncPlayer(true); });
+        oRow.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); if (!dragPayload || dragPayload.kind !== 'obj' || dragPayload.objId === obj.id) return; recordAction('Ordre objet'); const fromLayer = state.layers.find((l) => l.id === dragPayload.fromLayerId); const fromIdx = fromLayer.objects.findIndex((o) => o.id === dragPayload.objId); const [moved] = fromLayer.objects.splice(fromIdx, 1); layer.objects.splice(layer.objects.indexOf(obj), 0, moved); if (layer.isBg && fromLayer !== layer) moved.showName = false; dragPayload = null; renderStatsWindows(); renderLayers(); renderCanvas(); syncPlayer(true); });
         oRow.addEventListener('click', (e) => { e.stopPropagation(); selectObject(obj.id, layer.id, true); });
-        oRow.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); openContextMenu(e.clientX, e.clientY, [{ label: 'Renommer', onClick: () => renameLayerObject(obj.id, layer.id) }, { label: 'Dupliquer', onClick: () => duplicateObjectOnLayer(obj.id, layer.id) }, ...(obj.uiColor ? [{ label: 'Couleur par défaut', onClick: () => setObjectColor(obj, null) }] : [])]); });
+        oRow.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); openContextMenu(e.clientX, e.clientY, [{ label: 'Renommer', onClick: () => renameLayerObject(obj.id, layer.id) }, { label: 'Dupliquer', onClick: () => duplicateObjectOnLayer(obj.id, layer.id) }, ...(obj.uiColor ? [{ label: 'Couleur par défaut', onClick: () => setObjectColor(obj, null) }] : []), ...objectGridMenu(obj, layer)]); });
         let thumb;
         if (obj.type === 'shape') { thumb = document.createElement('div'); thumb.className = 'obj-thumb'; thumb.textContent = obj.shapeType === 'text' ? 'T' : (obj.shapeType === 'circle' ? '◯' : (obj.shapeType === 'arrow' ? '➔' : '✎')); thumb.style.color = getStatValue(obj, 'Couleur', state.toolColor); }
         else { thumb = document.createElement(obj.type === 'video' ? 'video' : 'img'); thumb.className = 'obj-thumb'; thumb.src = obj.url; if (obj.type === 'video') thumb.muted = true; }
@@ -1660,7 +1928,14 @@ function renderLayers() {
         const oRen = document.createElement('button'); oRen.className = 'icon-btn ren-btn'; oRen.type = 'button'; oRen.textContent = '✎'; oRen.onclick = (e) => { e.stopPropagation(); renameLayerObject(obj.id, layer.id); };
         const dupBtn = document.createElement('button'); dupBtn.className = 'icon-btn dup-btn'; dupBtn.type = 'button'; dupBtn.textContent = '⧉'; dupBtn.onclick = (e) => { e.stopPropagation(); duplicateObjectOnLayer(obj.id, layer.id); };
         const delBtn = document.createElement('button'); delBtn.className = 'icon-btn del-btn'; delBtn.type = 'button'; delBtn.textContent = '×'; delBtn.onclick = (e) => { e.stopPropagation(); deleteObjectFromCanvas(obj.id, layer.id); };
-        oRow.append(objColor, thumb, oName, lockObjBtn, oRen, dupBtn, delBtn); list.appendChild(oRow);
+        const soundBtns = [];
+        if (obj.type === 'video') {
+          const soundBtn = document.createElement('button'); soundBtn.type = 'button'; soundBtn.className = 'icon-btn sound-btn';
+          soundBtn.textContent = obj.sound ? '🔊' : '🔇'; soundBtn.title = obj.sound ? 'Couper le son (fenêtre Joueur)' : 'Activer le son (fenêtre Joueur)';
+          soundBtn.onclick = (e) => { e.stopPropagation(); recordAction('Son de la vidéo'); obj.sound = !obj.sound; renderLayers(); renderCanvas(); syncPlayer(true); };
+          soundBtns.push(soundBtn);
+        }
+        oRow.append(objColor, thumb, oName, ...soundBtns, playerEye(!obj.playerHidden, () => { obj.playerHidden = !obj.playerHidden; }), lockObjBtn, oRen, dupBtn, delBtn); list.appendChild(oRow);
       });
       card.appendChild(list);
     }
@@ -1694,7 +1969,7 @@ function typeWindowPosition() {
   const r = document.getElementById('panel-types')?.getBoundingClientRect();
   if (!r || !r.width) return null;
   const right = r.right + 12;
-  return { x: right + 365 <= window.innerWidth ? right : Math.max(16, r.left - 377), y: Math.max(48, Math.min(r.top, window.innerHeight - 220)) };
+  return { x: right + 400 <= window.innerWidth ? right : Math.max(16, r.left - 412), y: Math.max(48, Math.min(r.top, window.innerHeight - 220)) };
 }
 
 function openStatsWindow(kind, id) {
@@ -1718,6 +1993,36 @@ function openStatsWindow(kind, id) {
   renderStatsWindows();
 }
 
+// Autant de colonnes que la largeur le permet, sans tronquer un nom ou une valeur
+function fitStatGrid(grid) {
+  if (!grid.clientWidth) return;
+  for (let columns = Math.max(1, Math.floor(grid.clientWidth / 180)); columns >= 1; columns--) {
+    grid.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`;
+    if (![...grid.querySelectorAll('input[type="text"]')].some((i) => i.scrollWidth > i.clientWidth + 1)) break;
+  }
+}
+function makeStatsResizable(panel, win) {
+  const body = panel.querySelector('.panel-body');
+  const applyHeight = () => {
+    if (!win.h) return;
+    panel.style.height = win.h + 'px'; panel.style.maxHeight = 'none';
+    Object.assign(body.style, { flex: '1 1 0', minHeight: '0', maxHeight: 'none', overflow: 'auto' });
+  };
+  applyHeight();
+  const grip = document.createElement('div'); grip.className = 'corner-resize'; grip.title = 'Glisser pour redimensionner';
+  panel.appendChild(grip);
+  grip.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation(); bringPanelToFront(panel);
+    const r = panel.getBoundingClientRect(), sx = e.clientX, sy = e.clientY;
+    const move = (ev) => {
+      win.w = Math.max(260, r.width + ev.clientX - sx); win.h = Math.max(120, r.height + ev.clientY - sy);
+      panel.style.width = win.w + 'px'; applyHeight();
+    };
+    const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+  });
+}
 function renderStatsWindows() {
   const host = document.getElementById('stats-windows-container');
   host.innerHTML = '';
@@ -1732,7 +2037,7 @@ function renderStatsWindows() {
     const panel = document.createElement('div');
     panel.className = 'panel stats-window' + (win.collapsed ? ' collapsed' : '');
     panel.dataset.statsKey = win.key;
-    panel.style.width = '365px';
+    panel.style.width = (win.w || 400) + 'px';
     panel.style.left = win.x + 'px';
     panel.style.top = win.y + 'px';
     win.z = win.z || ++panelZ;
@@ -1756,12 +2061,18 @@ function renderStatsWindows() {
         mk('✎', 'Renommer', 'stat-ren', () => renameLayerObject(obj.id, layer.id));
         mk('⧉', 'Dupliquer', 'stat-dup', () => duplicateObjectOnLayer(obj.id, layer.id));
         mk(locked ? '🔒' : '🔓', locked ? 'Déverrouiller' : 'Verrouiller', 'stat-lock', () => { toggleObjectLock(obj.id, layer.id); });
-        const frameColor = obj.uiColor || layer.color;
+        const frameColor = obj.uiColor || layerColor(layer);
         if (frameColor) { panel.style.borderColor = frameColor; panel.style.borderWidth = '2px'; header.style.background = frameColor + '55'; }
       }
     }
-    if (win.kind === 'object') {
-      const target = findObject(win.id)?.obj;
+    if (win.kind === 'object' || win.kind === 'library') {
+      const target = win.kind === 'library' ? state.library.items.find((it) => it.id === win.id) : findObject(win.id)?.obj;
+      if (target?.type === 'frame') {
+        const mk = (icon, title, cls, onClick) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = icon; b.title = title; b.onclick = (e) => { e.stopPropagation(); onClick(); }; actions.appendChild(b); };
+        mk('✎', 'Renommer', 'stat-ren', () => renameLibraryItem(target.id));
+        mk('⧉', 'Dupliquer', 'stat-dup', () => duplicateLibraryItem(target.id));
+        mk('🗑', 'Supprimer', 'stat-del', () => deleteLibraryItemAndInstances(target.id));
+      }
       if (target && target.type !== 'shape') { const b = document.createElement('button'); b.type = 'button'; b.className = 'stat-type'; b.textContent = '🏷'; b.title = "Copier un Type d'objet"; b.onclick = (e) => { e.stopPropagation(); window.openApplyType(target); }; actions.appendChild(b); }
     }
     actions.append(toggleBtn, closeBtn);
@@ -1777,7 +2088,7 @@ function renderStatsWindows() {
       if (layer.isFog) {
         if (layer.fogBlur === undefined) layer.fogBlur = 0;
         const fogOpacity = clampFogOpacity(layer.fogOpacity);
-        body.innerHTML = `<div class="field-row"><button class="btn ${layer.fogMode !== 'erase' ? 'active' : ''}" id="f-mode-add" style="flex:1;">Ajouter</button><button class="btn ${layer.fogMode === 'erase' ? 'active' : ''}" id="f-mode-erase" style="flex:1;">Gomme</button></div><label class="inline">Forme : <select id="f-tool"><option value="rect" ${layer.fogTool === 'rect' ? 'selected' : ''}>Rectangle</option><option value="ellipse" ${layer.fogTool === 'ellipse' ? 'selected' : ''}>Ellipse</option></select></label><span class="ctrl-label">Flou : <strong id="f-blur-val">${layer.fogBlur} px</strong></span><div class="ctrl-row"><button class="ctrl-btn" id="f-blur-dec" type="button">-</button><input id="f-blur" type="range" min="0" max="40" step="1" value="${layer.fogBlur}"><button class="ctrl-btn" id="f-blur-inc" type="button">+</button></div><span class="ctrl-label">Opacité : <strong id="f-opacity-val">${Math.round(fogOpacity * 100)}%</strong></span><div class="ctrl-row"><button class="ctrl-btn" id="f-opacity-dec" type="button">-</button><input id="f-opacity" type="range" min="0" max="1" step="0.05" value="${fogOpacity}"><button class="ctrl-btn" id="f-opacity-inc" type="button">+</button></div><label class="inline">Couleur : <input id="f-color" type="color" value="${layer.fogColor || CANVAS_BG}"></label><button class="btn" id="f-canvas-color" type="button" style="width:100%;margin-bottom:6px;">Couleur du Canevas</button><div class="field-row"><button class="btn" id="f-undo" style="flex:1;">Annuler</button><button class="btn" id="f-clear" style="flex:1;">Vider</button></div>`;
+        body.innerHTML = `<div class="field-row"><button class="btn ${layer.fogMode !== 'erase' ? 'active' : ''}" id="f-mode-add" style="flex:1;">Ajouter</button><button class="btn ${layer.fogMode === 'erase' ? 'active' : ''}" id="f-mode-erase" style="flex:1;">Gomme</button></div><label class="inline">Forme : <select id="f-tool"><option value="rect" ${layer.fogTool === 'rect' ? 'selected' : ''}>Rectangle</option><option value="ellipse" ${layer.fogTool === 'ellipse' ? 'selected' : ''}>Ellipse</option></select></label><span class="ctrl-label">Flou : <strong id="f-blur-val">${layer.fogBlur} px</strong></span><div class="ctrl-row"><button class="ctrl-btn" id="f-blur-dec" type="button">-</button><input id="f-blur" type="range" min="0" max="40" step="1" value="${layer.fogBlur}"><button class="ctrl-btn" id="f-blur-inc" type="button">+</button></div><span class="ctrl-label">Opacité fenêtre Joueur : <strong id="f-opacity-val">${Math.round(fogOpacity * 100)}%</strong></span><div class="ctrl-row"><button class="ctrl-btn" id="f-opacity-dec" type="button">-</button><input id="f-opacity" type="range" min="0" max="1" step="0.05" value="${fogOpacity}"><button class="ctrl-btn" id="f-opacity-inc" type="button">+</button></div><span class="ctrl-label">Opacité fenêtre Admin : <strong id="f-admin-val">${Math.round(clampFogOpacity(layer.fogAdminOpacity ?? 0.4) * 100)}%</strong></span><div class="ctrl-row"><button class="ctrl-btn" id="f-admin-dec" type="button">-</button><input id="f-admin" type="range" min="0" max="1" step="0.05" value="${clampFogOpacity(layer.fogAdminOpacity ?? 0.4)}"><button class="ctrl-btn" id="f-admin-inc" type="button">+</button></div><label class="inline">Couleur : <input id="f-color" type="color" value="${layer.fogColor || CANVAS_BG}"></label><button class="btn" id="f-canvas-color" type="button" style="width:100%;margin-bottom:6px;">Couleur du Canevas</button><div class="field-row"><button class="btn" id="f-undo" style="flex:1;">Annuler</button><button class="btn" id="f-clear" style="flex:1;">Vider</button></div>`;
         const blurInput = body.querySelector('#f-blur'), blurVal = body.querySelector('#f-blur-val');
         const setBlur = (v) => { layer.fogBlur = Math.max(0, Math.min(40, Number(v) || 0)); blurInput.value = layer.fogBlur; blurVal.textContent = `${layer.fogBlur} px`; drawFog(); syncPlayer(true); };
         blurInput.addEventListener('mousedown', (e) => e.stopPropagation());
@@ -1799,11 +2110,27 @@ function renderStatsWindows() {
         body.querySelector('#f-opacity-dec').onclick = () => { recordAction('Opacité brouillard'); setFogOpacity(clampFogOpacity(layer.fogOpacity) - 0.05); };
         body.querySelector('#f-opacity-inc').onclick = () => { recordAction('Opacité brouillard'); setFogOpacity(clampFogOpacity(layer.fogOpacity) + 0.05); };
 
+        const adminInput = body.querySelector('#f-admin'), adminVal = body.querySelector('#f-admin-val');
+        const setAdminOpacity = (v) => { layer.fogAdminOpacity = clampFogOpacity(v); adminInput.value = layer.fogAdminOpacity; adminVal.textContent = `${Math.round(layer.fogAdminOpacity * 100)}%`; drawFog(); };
+        adminInput.addEventListener('mousedown', (e) => e.stopPropagation());
+        adminInput.oninput = (e) => setAdminOpacity(e.target.value);
+        body.querySelector('#f-admin-dec').onclick = () => { recordAction('Opacité brouillard Admin'); setAdminOpacity((layer.fogAdminOpacity ?? 0.4) - 0.05); };
+        body.querySelector('#f-admin-inc').onclick = () => { recordAction('Opacité brouillard Admin'); setAdminOpacity((layer.fogAdminOpacity ?? 0.4) + 0.05); };
+
         body.querySelector('#f-mode-add').onclick = () => { layer.fogMode = 'add'; renderStatsWindows(); };
         body.querySelector('#f-mode-erase').onclick = () => { layer.fogMode = 'erase'; renderStatsWindows(); };
         body.querySelector('#f-tool').onchange = (e) => { layer.fogTool = e.target.value; };
         body.querySelector('#f-color').oninput = (e) => { layer.fogColor = e.target.value; saveLastColor(e.target.value); drawFog(); syncPlayer(true); };
         body.querySelector('#f-canvas-color').onclick = () => { recordAction('Couleur brouillard'); layer.fogColor = CANVAS_BG; drawFog(); syncPlayer(true); renderStatsWindows(); };
+        const fill = document.createElement('button'); fill.type = 'button'; fill.className = 'btn'; fill.id = 'f-fill'; fill.textContent = 'Remplir le canevas'; fill.style.cssText = 'width:100%;margin-bottom:6px';
+        fill.onclick = () => {
+          recordAction('Remplir le brouillard');
+          // Déborde du flou pour que les bords restent opaques
+          const margin = 2 * (Number(layer.fogBlur) || 0);
+          layer.fogOps = [{ mode: 'add', shape: 'rect', x: -margin, y: -margin, w: worldWidth + 2 * margin, h: worldHeight + 2 * margin }];
+          drawFog(); syncPlayer(true);
+        };
+        body.querySelector('#f-canvas-color').before(fill);
         body.querySelector('#f-undo').onclick = () => { recordAction('Annuler brouillard'); layer.fogOps.pop(); drawFog(); syncPlayer(true); };
         body.querySelector('#f-clear').onclick = () => { recordAction('Vider brouillard'); layer.fogOps = []; drawFog(); syncPlayer(true); };
       } else if (layer.isGrid) {
@@ -1825,24 +2152,108 @@ function renderStatsWindows() {
       const isLibraryTarget = win.kind === 'library' || isType;
       const targetObj = isType ? state.types.items.find((t) => t.id === win.id) : isLibraryTarget ? state.library.items.find((it) => it.id === win.id) : findObject(win.id)?.obj;
       if (!targetObj) return;
-      titleSpan.textContent = targetObj.name;
+      const isFrame = targetObj.type === 'frame';
+      titleSpan.textContent = (win.kind === 'library' && !isFrame ? LIBRARY_MARK : '') + targetObj.name;
       const isShape = targetObj.type === 'shape';
-      const addChk = (label, prop, onChange) => { const lbl = document.createElement('label'); lbl.className = 'inline'; const chk = document.createElement('input'); chk.type = 'checkbox'; chk.checked = Boolean(targetObj[prop]); chk.onchange = () => { if (!isLibraryTarget) recordAction('Option objet'); targetObj[prop] = chk.checked; if (onChange) onChange(chk.checked); syncPlayer(true); }; lbl.append(chk, label); body.appendChild(lbl); };
-      if (!isType) {
-      addChk("Afficher le nom sous l'Objet", 'showName', () => { if (!isLibraryTarget) renderCanvas(); });
-      addChk('Déverouiller proportions', 'keepRatio');
-      if (!isLibraryTarget) {
-        const snapBtn = document.createElement('button'); snapBtn.type = 'button'; snapBtn.className = 'btn snap-btn' + (targetObj.snapToGrid ? ' active' : ''); snapBtn.style.width = '100%';
-        snapBtn.textContent = targetObj.snapToGrid ? '🧲 Verrouillé à la grille' : '🧲 Verrouiller à la grille';
-        snapBtn.onclick = () => { recordAction('Aimant grille'); targetObj.snapToGrid = !targetObj.snapToGrid; renderStatsWindows(); };
-        body.appendChild(snapBtn);
+      // Réglages sous forme de boutons enfoncés ou non, communs aux objets, à la bibliothèque et aux types
+      const changed = () => { if (!isLibraryTarget) { renderCanvas(); syncPlayer(true); } };
+      const option = (label, on, apply, cls) => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = `btn opt-btn ${cls}` + (on ? ' on' : ''); b.textContent = label; b.setAttribute('aria-pressed', on);
+        b.onclick = () => { if (!isLibraryTarget) recordAction(label); apply(); changed(); renderStatsWindows(); };
+        return b;
+      };
+      const options = document.createElement('div'); options.className = 'opt-list';
+      const contourRow = document.createElement('div'); contourRow.className = 'field-row';
+      const contourColor = document.createElement('input'); contourColor.type = 'color'; contourColor.title = 'Couleur du contour'; contourColor.value = targetObj.contourColor || '#ffffff';
+      let colorRecorded = false;
+      // Pas de reconstruction du cadre pendant le choix, sinon le sélecteur se ferme
+      contourColor.oninput = () => { if (!colorRecorded && !isLibraryTarget) { recordAction('Couleur du contour'); colorRecorded = true; } targetObj.contourColor = contourColor.value; changed(); };
+      contourRow.append(option('Contour', targetObj.contour, () => { targetObj.contour = !targetObj.contour; }, 'opt-contour'), contourColor);
+      options.hidden = !win.showOptions;
+      const optionsLabel = document.createElement('div'); optionsLabel.className = 'opt-label'; optionsLabel.textContent = `${win.showOptions ? '▾' : '▸'} options`;
+      optionsLabel.onclick = () => { win.showOptions = !win.showOptions; options.hidden = !win.showOptions; optionsLabel.textContent = `${win.showOptions ? '▾' : '▸'} options`; };
+      options.append(
+        option('Afficher Nom', targetObj.showName, () => { targetObj.showName = !targetObj.showName; }, 'opt-name'),
+        option('Verou. Proportions', !targetObj.keepRatio, () => { targetObj.keepRatio = !targetObj.keepRatio; }, 'opt-ratio'),
+        option('Arrondi', targetObj.round > 0, () => { targetObj.round = targetObj.round > 0 ? 0 : 100; }, 'opt-round'),
+        option('Aimanter', targetObj.snapToGrid, () => { targetObj.snapToGrid = !targetObj.snapToGrid; }, 'snap-btn'),
+        contourRow);
+      if (!isFrame) body.append(optionsLabel, options);
+      if (isType) {
+        const allBtn = document.createElement('button'); allBtn.type = 'button'; allBtn.className = 'btn apply-folder'; allBtn.style.width = '100%'; allBtn.style.whiteSpace = 'normal';
+        allBtn.textContent = 'Appliquer le Type à tous les objets du dossier de la bibliothèque';
+        allBtn.onclick = () => window.openApplyTypeToFolder(targetObj);
+        body.appendChild(allBtn);
       }
-      }
-      body.appendChild(document.createElement('hr'));
+      if (!isFrame) body.appendChild(document.createElement('hr'));
+      const statWrap = document.createElement('div'); statWrap.className = 'stat-wrap';
+      const statGrid = document.createElement('div'); statGrid.className = 'stat-grid';
+      statWrap.appendChild(statGrid); body.appendChild(statWrap);
+      // Menu commun aux attributs et aux séparateurs
+      const record = (label) => { if (!isLibraryTarget) recordAction(label); };
+      const refresh = () => { renderStatsWindows(); if (!isLibraryTarget) syncPlayer(true); };
+      const addSeparator = () => { record('Ajouter séparateur'); targetObj.stats.push({ sep: true, key: '', value: '', name: '' }); refresh(); };
+      const pickColor = (field, apply, x, y) => {
+        document.getElementById('stat-color')?.remove();
+        const input = document.createElement('input'); input.type = 'color'; input.id = 'stat-color'; input.value = field.color || '#e8ecf4';
+        input.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:1px;height:1px;opacity:0;z-index:13000`;
+        let recorded = false;
+        input.oninput = () => { if (!recorded) { record('Couleur attribut'); recorded = true; } field.color = input.value; apply(); };
+        input.onchange = () => input.remove();
+        document.body.appendChild(input); input.click();
+      };
+      const colorMenu = (field, apply, x, y) => [
+        { label: 'Changer la couleur', onClick: () => pickColor(field, apply, x, y) },
+        ...(field.color ? [{ label: 'Couleur par défaut', onClick: () => { record('Couleur attribut'); delete field.color; refresh(); } }] : [])
+      ];
+      const addAfterCategory = (idx, entry) => { record('Ajouter champ'); let end = idx + 1; while (end < targetObj.stats.length && !targetObj.stats[end].sep) end++; targetObj.stats.splice(end, 0, entry); refresh(); };
+      const newAttribute = () => ({ key: 'Nouveau', value: '0' });
+      const newText = () => ({ text: true, key: '', value: '', height: 70 });
       targetObj.stats.forEach((field, idx) => {
         const row = document.createElement('div'); row.className = 'field-row';
+        if (field.sep) {
+          row.classList.add('stat-sep');
+          const title = document.createElement('span'); title.className = 'sep-name'; title.textContent = field.name || '';
+          const paint = () => { row.style.color = field.color || ''; };
+          const rename = () => {
+            const input = document.createElement('input'); input.type = 'text'; input.className = 'sep-input'; input.value = field.name || ''; input.placeholder = 'Nom du séparateur';
+            let cancelled = false;
+            input.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Escape') cancelled = true; if (e.key === 'Enter' || e.key === 'Escape') input.blur(); };
+            input.onblur = () => { if (!cancelled && input.value.trim() !== (field.name || '')) { record('Nom du séparateur'); field.name = input.value.trim(); } refresh(); };
+            title.replaceWith(input); input.focus(); input.select();
+          };
+          row.addEventListener('contextmenu', (e) => {
+            e.preventDefault(); e.stopPropagation();
+            openContextMenu(e.clientX, e.clientY, [
+              { label: field.name ? 'Renommer' : 'Nommer', onClick: rename },
+              ...colorMenu(field, paint, e.clientX, e.clientY),
+              { label: 'Ajouter un attribut ici', onClick: () => addAfterCategory(idx, newAttribute()) },
+              { label: 'Ajouter un texte ici', onClick: () => addAfterCategory(idx, newText()) },
+              { label: 'Supprimer', onClick: () => { record('Supprimer séparateur'); targetObj.stats.splice(idx, 1); refresh(); } }
+            ]);
+          });
+          paint();
+          row.append(title); window.addStatGrip?.(row, targetObj.stats, idx, win.key); statGrid.appendChild(row);
+          return;
+        }
+        if (field.text) {
+          row.classList.add('stat-text');
+          const area = document.createElement('textarea'); area.value = field.value; area.placeholder = 'Texte'; area.style.height = `${field.height || 70}px`; area.style.color = field.color || '';
+          let textRecorded = false;
+          area.oninput = () => { if (!textRecorded) { record('Texte'); textRecorded = true; } field.value = area.value; };
+          area.onkeydown = (e) => e.stopPropagation();
+          // La hauteur choisie avec la poignée est conservée
+          area.onmouseup = () => { if (area.offsetHeight) field.height = area.offsetHeight; };
+          row.addEventListener('contextmenu', (e) => {
+            e.preventDefault(); e.stopPropagation();
+            openContextMenu(e.clientX, e.clientY, [...colorMenu(field, () => { area.style.color = field.color || ''; }, e.clientX, e.clientY), { label: 'Ajouter un séparateur', onClick: addSeparator }, { label: 'Supprimer', onClick: () => { record('Supprimer champ'); targetObj.stats.splice(idx, 1); refresh(); } }]);
+          });
+          row.append(area); window.addStatGrip?.(row, targetObj.stats, idx, win.key); statGrid.appendChild(row);
+          return;
+        }
         const k = document.createElement('input'); k.type = 'text'; k.className = 'stat-key-input'; k.value = field.key;
         if (isShape) { k.readOnly = true; k.title = 'Nom verrouillé pour les objets Outils'; } else { k.oninput = () => { field.key = k.value; }; }
+        window.asLabel?.(k);
         const stepper = document.createElement('div'); stepper.className = 'val-stepper';
         const v = document.createElement('input'); v.type = 'text'; v.value = field.value;
         const up = document.createElement('button'); up.className = 'step-btn'; up.type = 'button'; up.textContent = '▲';
@@ -1851,21 +2262,43 @@ function renderStatsWindows() {
         const applyLiveShapeUpdate = () => { if (!isLibraryTarget && targetObj.type === 'shape') { renderCanvas(); renderLayers(); syncPlayer(true); } };
         const stepBy = (delta) => { if (!isNumericValue(field.value)) return; if (!isLibraryTarget) recordAction('Statistique'); field.value = String(Number(field.value) + delta); v.value = field.value; applyLiveShapeUpdate(); };
         v.oninput = () => { field.value = v.value; if (isHexColor(field.value)) { saveLastColor(field.value); if (colorPick) colorPick.value = field.value; } syncStepper(); applyLiveShapeUpdate(); };
-        up.onclick = () => stepBy(1); dn.onclick = () => stepBy(-1); syncStepper(); stepper.append(v, up, dn);
+        up.onclick = () => stepBy(1); dn.onclick = () => stepBy(-1); syncStepper();
+        const arrows = document.createElement('div'); arrows.className = 'step-stack'; arrows.append(up, dn); stepper.append(v, arrows);
         let colorPick = null;
         if (field.key.toLowerCase() === 'couleur' || isHexColor(field.value)) {
           colorPick = document.createElement('input'); colorPick.type = 'color'; colorPick.value = isHexColor(field.value) ? field.value : state.toolColor;
           colorPick.oninput = () => { if (!isLibraryTarget) recordAction('Couleur objet'); field.value = colorPick.value; v.value = colorPick.value; saveLastColor(colorPick.value); applyLiveShapeUpdate(); };
           stepper.appendChild(colorPick);
         }
-        const del = document.createElement('button'); del.className = 'btn'; del.type = 'button'; del.textContent = '×'; del.onclick = () => { if (!isLibraryTarget) recordAction('Supprimer champ'); targetObj.stats.splice(idx, 1); renderStatsWindows(); applyLiveShapeUpdate(); };
-        row.append(k, stepper, del); window.addStatGrip?.(row, targetObj.stats, idx, win.key); body.appendChild(row);
+        const removeField = () => { if (!isLibraryTarget) recordAction('Supprimer champ'); targetObj.stats.splice(idx, 1); renderStatsWindows(); applyLiveShapeUpdate(); };
+        const paint = () => { k.style.color = v.style.color = field.color || ''; };
+        row.addEventListener('contextmenu', (e) => {
+          e.preventDefault(); e.stopPropagation();
+          openContextMenu(e.clientX, e.clientY, [...colorMenu(field, paint, e.clientX, e.clientY), { label: 'Ajouter un séparateur', onClick: addSeparator }, { label: 'Supprimer', onClick: removeField }]);
+        });
+        paint();
+        row.append(k, stepper); window.addStatGrip?.(row, targetObj.stats, idx, win.key); statGrid.appendChild(row);
       });
-      if (!isShape) { const addBtn = document.createElement('button'); addBtn.className = 'btn btn-primary'; addBtn.type = 'button'; addBtn.style.width = '100%'; addBtn.textContent = '+ Ajouter un champ'; addBtn.onclick = () => { if (!isLibraryTarget) recordAction('Ajouter champ'); targetObj.stats.push({ key: 'Nouveau', value: '0' }); renderStatsWindows(); }; body.appendChild(addBtn); }
+      if (!isShape) {
+        const addRow = document.createElement('div'); addRow.className = 'field-row add-row';
+        [['+ Attribut', newAttribute], ['+ Texte', newText]].forEach(([label, make]) => {
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-primary'; b.textContent = label;
+          b.onclick = (e) => { e.stopPropagation(); record('Ajouter champ'); targetObj.stats.push(make()); renderStatsWindows(); };
+          addRow.appendChild(b);
+        });
+        body.appendChild(addRow);
+      }
     }
 
     bindPanelInteractions(panel);
     host.appendChild(panel);
+    if (win.kind !== 'layer') makeStatsResizable(panel, win);
+    const grid = panel.querySelector('.stat-grid');
+    if (grid) {
+      let width = 0;
+      new ResizeObserver(() => { if (grid.clientWidth !== width) { width = grid.clientWidth; fitStatGrid(grid); } }).observe(grid);
+      fitStatGrid(grid);
+    }
   });
 }
 
@@ -1886,9 +2319,9 @@ function buildProjectJson() {
   if (current) { current.world = { width: worldWidth, height: worldHeight }; MEMORY_MAP_STORE.set(current.id, JSON.stringify(serializeCurrentMapPayload())); }
   const mapsExport = state.maps.map((m) => {
     let payload = null; if (MEMORY_MAP_STORE.has(m.id)) { try { payload = JSON.parse(MEMORY_MAP_STORE.get(m.id)); } catch (_) { payload = null; } }
-    return { id: m.id, name: m.name, world: payload?.world || m.world || { width: 2400, height: 1600 }, layers: payload?.layers || [], playerConfig: payload?.playerConfig || { showGrid: true, showFog: true, showNames: true, layers: {} } };
+    return { id: m.id, name: m.name, folderId: m.folderId, world: payload?.world || m.world || { width: 2400, height: 1600 }, layers: payload?.layers || [], playerConfig: payload?.playerConfig || { showGrid: true, showFog: true, showNames: true, layers: {} } };
   });
-  return JSON.stringify({ currentMapId: state.currentMapId, folders: state.folders.map((f) => f.folder), library: state.library, maps: mapsExport, projectName: state.projectName, types: state.types, playerMapId: state.playerMapId, music: state.music }, null, 2);
+  return JSON.stringify({ currentMapId: state.currentMapId, folders: state.folders.map((f) => f.folder), recursiveFolders: state.folders.filter((f) => f.recursive).map((f) => f.folder), library: state.library, maps: mapsExport, projectName: state.projectName, labelSize: state.labelSize, mapFolders: state.mapFolders, types: state.types, playerMapId: state.playerMapId, music: state.music }, null, 2);
 }
 
 async function performSave(isAuto = false) {
@@ -1925,13 +2358,16 @@ document.getElementById('btn-load').onclick = async () => {
   if (Array.isArray(parsed.maps) && parsed.maps.length) {
     MEMORY_MAP_STORE.clear(); mapHistory.clear();
     state.playerMapId = parsed.playerMapId || null;
-    state.types = parsed.types || null; window.refreshTypes?.();
+    state.types = parsed.types || null; window.ensureTypes?.(); window.refreshTypes?.();
     setProjectName(parsed.projectName);
+    setLabelSize(parsed.labelSize);
+    state.mapFolders = parsed.mapFolders || null;
     state.music = parsed.music || null; window.vttAPI.setMusic?.(state.music);
-    state.maps = parsed.maps.map((m) => { const id = m.id || nextId('map'); const norm = normalizeLayerStack(m.layers || [], m.playerConfig); MEMORY_MAP_STORE.set(id, JSON.stringify({ world: m.world || { width: 2400, height: 1600 }, layers: norm.layers, playerConfig: norm.playerConfig })); return { id, name: m.name || 'Carte', world: m.world || { width: 2400, height: 1600 }, storageKey: null }; });
+    state.maps = parsed.maps.map((m) => { const id = m.id || nextId('map'); const norm = normalizeLayerStack(m.layers || [], m.playerConfig); MEMORY_MAP_STORE.set(id, JSON.stringify({ world: m.world || { width: 2400, height: 1600 }, layers: norm.layers, playerConfig: norm.playerConfig })); return { id, name: m.name || 'Carte', folderId: m.folderId, world: m.world || { width: 2400, height: 1600 }, storageKey: null }; });
     const targetId = state.maps.some((m) => m.id === parsed.currentMapId) ? parsed.currentMapId : state.maps[0].id; await loadMapIntoMemory(targetId);
   }
-  if (Array.isArray(parsed.folders) && window.vttAPI.scanFolders) { const scanned = await window.vttAPI.scanFolders(parsed.folders); state.folders = scanned.map((f) => ({ ...f, collapsed: false })); }
+  if (Array.isArray(parsed.folders) && window.vttAPI.scanFolders) { const scanned = await window.vttAPI.scanFolders(parsed.folders); state.folders = scanned.map((f) => ({ ...f, collapsed: false }));
+    for (const [i, f] of state.folders.entries()) if (parsed.recursiveFolders?.includes(parsed.folders[i])) state.folders[i] = { ...(await window.vttAPI.folderTree(f.folder)), recursive: true, collapsed: false }; }
   hasSavedFile = true; updateAutoSaveUI(); renderMedia(); renderLibrary(); renderMapsMenu(); setPanelCollapsed(document.getElementById('panel-media'), true); setStatus('Projet chargé');
 };
 
@@ -1947,7 +2383,7 @@ async function handleExternalDrop(paths, clientX, clientY) {
   };
   for (const entry of entries) {
     if (entry.kind === 'folder') {
-      importFolder(entry);
+      await window.confirmMediaFolder(entry.folder);
       folders++;
       continue;
     }
@@ -1986,6 +2422,9 @@ if (!IS_PLAYER_MODE) {
 </script>
 <script src="random-view.js"></script>
 <script src="types.js"></script>
+<script src="maps.js"></script>
+<script src="layout.js"></script>
+<script src="media.js"></script>
 <script src="ctx.js"></script>
 </body>
 </html>

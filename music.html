@@ -113,7 +113,8 @@ function render() {
   const q = $('search').value.trim().toLowerCase();
   const match = (t) => !q || t.toLowerCase().includes(q);
   const visible = (f) => match(f.name) || data.items.some((i) => i.folderId === f.id && match(i.name)) || data.folders.some((c) => c.parentId === f.id && visible(c));
-  const node = (f) => {
+  const node = (f, parentMatched = false) => {
+    const all = parentMatched || Boolean(q && match(f.name));
     const box = document.createElement('div'); box.className = 'lib-folder' + (f.collapsed && !q ? ' collapsed' : '');
     const hdr = document.createElement('div'); hdr.className = 'lib-folder-hdr'; hdr.draggable = true;
     if (selFolder === f.id) hdr.style.outline = '1px solid var(--accent)';
@@ -131,8 +132,8 @@ function render() {
       drag = null; save();
     };
     const kids = document.createElement('div'); kids.className = 'lib-folder-children';
-    data.folders.filter((c) => c.parentId === f.id && visible(c)).forEach((c) => kids.appendChild(node(c)));
-    data.items.filter((i) => i.folderId === f.id && match(i.name)).forEach((i) => {
+    data.folders.filter((c) => c.parentId === f.id && (all || visible(c))).forEach((c) => kids.appendChild(node(c, all)));
+    data.items.filter((i) => i.folderId === f.id && (all || match(i.name))).forEach((i) => {
       const row = document.createElement('div'); row.className = 'lib-item' + (i.id === current ? ' selected' : ''); row.draggable = true;
       row.onclick = () => play(i.id);
       row.ondragstart = () => { drag = { item: i.id }; };
@@ -144,7 +145,7 @@ function render() {
     });
     box.append(hdr, kids); return box;
   };
-  const tree = $('tree'); tree.replaceChildren(...data.folders.filter((f) => !f.parentId && visible(f)).map(node));
+  const tree = $('tree'); tree.replaceChildren(...data.folders.filter((f) => !f.parentId && visible(f)).map((f) => node(f)));
   const it = item(current);
   $('props').style.display = it ? 'flex' : 'none';
   if (it) { $('vol').value = it.volume; $('loop').checked = it.loop; }

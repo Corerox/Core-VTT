@@ -410,6 +410,23 @@ ipcMain.handle('inspect-paths', async (_evt, paths) => {
   return results;
 });
 
+function folderTree(folder) {
+  const node = { ...scanFolder(folder), children: [] };
+  let entries = [];
+  try {
+    entries = fs.readdirSync(folder, { withFileTypes: true });
+  } catch {
+    return node;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const child = folderTree(path.join(folder, entry.name));
+    if (child.files.length || child.children.length) node.children.push(child);
+  }
+  return node;
+}
+ipcMain.handle('folder-tree', (_evt, folder) => folderTree(folder));
+
 ipcMain.handle('scan-folders', async (_evt, folders) => {
   if (!Array.isArray(folders)) return [];
   const unique = [...new Set(folders.filter((f) => typeof f === 'string' && f.trim()))];
@@ -455,6 +472,10 @@ ipcMain.handle('load-map', async () => {
 ipcMain.handle('open-player-window', () => {
   createPlayerWindow();
   return true;
+});
+
+ipcMain.on('camera-sync', (_evt, view) => {
+  if (playerWin && !playerWin.isDestroyed()) playerWin.webContents.send('camera-view', view);
 });
 
 ipcMain.on('random-sync', (_evt, data) => {

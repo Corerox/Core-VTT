@@ -3,12 +3,21 @@ if (!IS_PLAYER_MODE) (() => {
   const h = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   const btn = (text, title, onclick, cls = 'icon-btn') => h('button', { type: 'button', textContent: text, title, className: cls, onclick: (e) => { e.stopPropagation(); onclick(e); } });
   const newId = () => 'typ-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  const types = () => state.types || (state.types = { folders: [{ id: 'typ-root', name: 'Général', parentId: null }], items: [] });
+  // Types présents d'office dans un nouveau projet
+  const defaultTypes = () => ({
+    folders: [{ id: 'typ-root', name: 'Général', parentId: null }],
+    items: [{ id: 'typ-pnj', name: 'PNJ', folderId: 'typ-root', stats: ['Force', 'Dexterite', 'Intelligence', 'Foi', 'Endurance'].map((key) => ({ key, value: '10' })) }]
+  });
+  const types = () => state.types || (state.types = defaultTypes());
+  types();
+  window.ensureTypes = types;
 
   document.head.append(h('style', { textContent: `
     .type-row { display:flex; align-items:center; gap:4px; padding:4px 6px; background:#141820; border-radius:4px; cursor:pointer; }
     .type-row > span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .grip { cursor:grab; opacity:.35; user-select:none; } .grip:hover { opacity:1; }
+    .stats-window input.key-label { background:transparent; border-color:transparent; cursor:text; outline:none; user-select:none; }
+    .stats-window input.key-label:hover { border-color:#384052; }
     #apply-box { position:fixed; inset:0; z-index:12000; background:#000a; display:flex; align-items:center; justify-content:center; }
     #apply-box > div { width:320px; max-height:70vh; overflow:auto; background:#202633; border-radius:8px; padding:12px; display:flex; flex-direction:column; gap:6px; }
     .pressed { box-shadow:inset 0 3px 6px #000b; transform:translateY(1px); filter:brightness(.8); }` }));
@@ -49,7 +58,8 @@ if (!IS_PLAYER_MODE) (() => {
   };
   function renderTypes() {
     const d = types(), q = search.value.trim().toLowerCase();
-    const node = (f, depth) => {
+    const node = (f, depth, parentMatched = false) => {
+      const all = parentMatched || Boolean(q && f.name.toLowerCase().includes(q));
       const box = h('div'); box.style.marginLeft = depth * 12 + 'px';
       const head = h('div', { className: 'type-row', draggable: true }, h('span', { textContent: `${f.collapsed ? '▸' : '▾'} 📁 ${f.name}` }),
         btn('✎', 'Renommer', () => ask('Renommer', f.name, (n) => { f.name = n; })),
@@ -66,9 +76,10 @@ if (!IS_PLAYER_MODE) (() => {
       };
       box.append(head);
       if (f.collapsed && !q) return box;
-      d.folders.filter((c) => c.parentId === f.id).forEach((c) => box.append(node(c, 1)));
-      d.items.filter((t) => t.folderId === f.id && t.name.toLowerCase().includes(q)).forEach((t) => {
+      d.folders.filter((c) => c.parentId === f.id).forEach((c) => box.append(node(c, 1, all)));
+      d.items.filter((t) => t.folderId === f.id && (all || t.name.toLowerCase().includes(q))).forEach((t) => {
         const row = h('div', { className: 'type-row', draggable: true }, h('span', { textContent: '🏷 ' + t.name }),
+          btn('📚', "Appliquer le Type à tous les objets d'un dossier", () => openApplyTypeToFolder(t)),
           btn('✎', 'Renommer', () => ask('Renommer', t.name, (n) => { t.name = n; renderStatsWindows(); })),
           btn('⧉', 'Dupliquer', () => { d.items.push({ ...structuredClone(t), id: newId(), name: t.name + ' copie' }); renderTypes(); }),
           btn('×', 'Supprimer', () => { d.items = d.items.filter((x) => x !== t); renderTypes(); renderStatsWindows(); }));
@@ -87,16 +98,80 @@ if (!IS_PLAYER_MODE) (() => {
   window.refreshTypes = renderTypes;
 
   // --- Appliquer un type à un objet ---
+  function mergeType(target, type, replace) {
+    const stats = replace ? [] : target.stats || [];
+    const names = new Set(stats.filter((s) => !s.sep && !s.text).map((s) => s.key.trim().toLowerCase()));
+    const endOf = (from) => { let i = from; while (i < stats.length && !stats[i].sep) i++; return i; };
+    let category = null; // séparateur du type en cours
+    let sep = null; // séparateur correspondant dans la cible
+    type.stats.forEach((s) => {
+      if (s.sep) {
+        category = s;
+        sep = (!replace && s.name && stats.find((t) => t.sep && t.name === s.name)) || null;
+        // En ajout, un nouveau séparateur n'est créé que s'il reçoit un attribut
+        if (replace) { sep = structuredClone(s); stats.push(sep); }
+        return;
+      }
+      const k = s.key.trim().toLowerCase();
+      if (s.text ? stats.some((t) => t.text && t.value === s.value) : names.has(k)) return;
+      if (!s.text) names.add(k);
+      if (category && !sep) { sep = structuredClone(category); stats.push(sep); }
+      stats.splice(endOf(sep ? stats.indexOf(sep) + 1 : 0), 0, structuredClone(s));
+    });
+    target.stats = stats;
+    // Écraser reprend tous les réglages du type ; Ajouter active seulement ceux qu'il a activés
+    if (replace) {
+      ['showName', 'keepRatio', 'snapToGrid', 'contour'].forEach((p) => { target[p] = Boolean(type[p]); });
+      target.round = type.round || 0; target.contourColor = type.contourColor || '#ffffff';
+    } else {
+      ['showName', 'snapToGrid', 'contour'].forEach((p) => { if (type[p]) target[p] = true; });
+      if (type.round) target.round = type.round;
+      if (type.contour) target.contourColor = type.contourColor || '#ffffff';
+    }
+  }
+
+  // --- Appliquer un type à tout un dossier de la bibliothèque ---
+  window.openApplyTypeToFolder = (type) => {
+    const folders = state.library.folders;
+    const itemsIn = (id) => [...state.library.items.filter((it) => it.folderId === id && it.type !== 'frame'), ...folders.filter((f) => f.parentId === id).flatMap((f) => itemsIn(f.id))];
+    const radio = (value, label) => { const input = h('input', { type: 'radio', name: 'type-mode', value, checked: value === 'add' }); return [input, h('label', {}, input, ' ' + label)]; };
+    const [replaceInput, replaceLabel] = radio('replace', 'Écraser');
+    const [addInput, addLabel] = radio('add', 'Ajouter');
+    const list = h('div'); list.style.cssText = 'display:flex;flex-direction:column;gap:4px';
+    const box = h('div', { id: 'apply-box' });
+    let pending = null;
+    const apply = (folder) => {
+      const items = itemsIn(folder.id);
+      items.forEach((it) => mergeType(it, type, replaceInput.checked));
+      box.remove(); renderStatsWindows();
+      setStatus(`Type « ${type.name} » appliqué à ${items.length} objet(s) de « ${folder.name} »`);
+    };
+    const fill = () => {
+      const node = (f, depth) => {
+        const count = itemsIn(f.id).length;
+        // La bibliothèque n'a pas d'annulation : l'écrasement demande un second clic
+        const asking = pending === f.id;
+        const row = btn(asking ? `Confirmer : écraser ${count} objet(s)` : `📁 ${f.name} (${count})`, '', () => {
+          if (replaceInput.checked && !asking) { pending = f.id; fill(); } else apply(f);
+        }, 'btn');
+        row.style.cssText = `text-align:left;margin-left:${depth * 14}px`;
+        row.disabled = !count;
+        return [row, ...folders.filter((c) => c.parentId === f.id).flatMap((c) => node(c, depth + 1))];
+      };
+      list.replaceChildren(...folders.filter((f) => !f.parentId).flatMap((f) => node(f, 0)));
+    };
+    replaceInput.onchange = addInput.onchange = () => { pending = null; fill(); };
+    box.append(h('div', {}, h('b', { textContent: `Appliquer « ${type.name} » à un dossier` }), h('div', { className: 'field-row' }, replaceLabel, addLabel), list, btn('Annuler', '', () => box.remove(), 'btn')));
+    fill(); document.body.append(box);
+  };
+
   window.openApplyType = (obj) => {
     const list = h('div'); list.style.cssText = 'display:flex;flex-direction:column;gap:4px';
     const find = h('input', { type: 'text', placeholder: 'Rechercher un type...' });
     const box = h('div', { id: 'apply-box' }, h('div', {}, h('b', { textContent: 'Appliquer un type à ' + obj.name }), find, list, btn('Annuler', '', () => box.remove(), 'btn')));
     const apply = (type, replace) => {
-      recordAction("Type d'objet");
-      const stats = replace ? [] : obj.stats;
-      const names = new Set(stats.map((s) => s.key.trim().toLowerCase()));
-      type.stats.forEach((s) => { const k = s.key.trim().toLowerCase(); if (!names.has(k)) { names.add(k); stats.push(structuredClone(s)); } });
-      obj.stats = stats; box.remove(); renderStatsWindows(); syncPlayer(true);
+      if (!obj.id.startsWith('lib-item')) recordAction("Type d'objet");
+      mergeType(obj, type, replace); box.remove(); if (!obj.id.startsWith('lib-item')) renderCanvas(); renderStatsWindows(); syncPlayer(true);
     };
     const fill = () => {
       const found = types().items.filter((t) => t.name.toLowerCase().includes(find.value.trim().toLowerCase()));
@@ -108,7 +183,7 @@ if (!IS_PLAYER_MODE) (() => {
   };
 
   // --- Attributs : sélection complète et réorganisation ---
-  document.addEventListener('focusin', (e) => { const t = e.target; if (t.matches?.('.stats-window input[type="text"], .stats-window input[type="number"], #panel-random input[type="number"]')) setTimeout(() => t.select(), 0); });
+  document.addEventListener('focusin', (e) => { const t = e.target; if (t.matches?.('.stats-window input[type="text"], .stats-window input[type="number"], #panel-random input[type="number"]')) setTimeout(() => { if (!t.readOnly) t.select(); }, 0); });
   let dragStat = null;
   window.addStatGrip = (row, list, idx, key) => {
     const grip = h('span', { className: 'grip', textContent: '⋮⋮', title: 'Glisser pour réorganiser' });
@@ -120,9 +195,24 @@ if (!IS_PLAYER_MODE) (() => {
     row.ondrop = (e) => {
       e.preventDefault(); e.stopPropagation(); if (dragStat?.list !== list) return;
       if (!key.startsWith('type:')) recordAction('Ordre des champs');
-      list.splice(idx, 0, list.splice(dragStat.idx, 1)[0]); dragStat = null; renderStatsWindows();
+      const from = dragStat.idx, target = list[idx], [moved] = list.splice(from, 1);
+      // Un attribut déposé sur un séparateur se range juste en dessous
+      list.splice(target.sep && !moved.sep ? list.indexOf(target) + 1 : idx, 0, moved);
+      dragStat = null; renderStatsWindows();
     };
     row.prepend(grip);
+  };
+
+  // --- Nom d'attribut affiché comme un libellé, éditable au clic ---
+  window.asLabel = (input) => {
+    const locked = input.readOnly;
+    const rest = () => { input.readOnly = true; input.classList.add('key-label'); };
+    rest();
+    if (locked) return;
+    input.title = 'Cliquer pour modifier';
+    input.onclick = () => { if (!input.readOnly) return; input.readOnly = false; input.classList.remove('key-label'); input.focus(); input.select(); };
+    input.onblur = rest;
+    input.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') input.blur(); };
   };
 
   // --- Menu Objet ---
@@ -134,7 +224,7 @@ if (!IS_PLAYER_MODE) (() => {
   window.addEventListener('click', () => menu.classList.remove('open'));
 
   // --- Randomize ---
-  const rp = panel('panel-random', 'Randomize', 700);
+  const rp = panel('panel-random', "Rand'o'Matic", 700);
   const view = window.createRandomView(), canvas = view.canvas;
   const cells = new Map();
   let mode = null, hover = null, rect = null, flash = null, phase = 'select', timer = null;
@@ -165,12 +255,13 @@ if (!IS_PLAYER_MODE) (() => {
   function draw() {
     const shown = [...cells.values()];
     if (hover && mode === 'unit' && !cells.has(hover.key)) shown.push(hover);
-    view.set({ ...base(), cells: shown, flash, rect, preview: rect ? cellsIn(rect.a, rect.b) : [] });
+    view.set({ ...base(), cells: shown, flash, rect, preview: rect ? cellsIn(rect.a, rect.b) : mode === 'erase' && hover ? [hover] : [] });
     sendPlayers();
   }
   function refresh() {
     unitBtn.classList.toggle('pressed', mode === 'unit'); squareBtn.classList.toggle('pressed', mode === 'square');
-    unitBtn.disabled = squareBtn.disabled = phase !== 'select';
+    eraseBtn.classList.toggle('pressed', mode === 'erase');
+    unitBtn.disabled = squareBtn.disabled = eraseBtn.disabled = phase !== 'select';
     launch.textContent = phase === 'done' ? 'Reset' : 'Launch Selection';
     launch.disabled = phase === 'running' || (phase === 'select' && cells.size <= Number(count.value));
     launch.style.opacity = launch.disabled ? 0.4 : 1;
@@ -182,6 +273,8 @@ if (!IS_PLAYER_MODE) (() => {
   function reset(keepMode) { clearInterval(timer); cells.clear(); flash = hover = rect = null; phase = 'select'; if (!keepMode) mode = null; refresh(); }
   const setMode = (m) => { mode = mode === m ? null : m; hover = rect = null; refresh(); };
   const unitBtn = btn('Select Unitary', '', () => setMode('unit'), 'btn');
+  const eraseBtn = btn('Gomme', 'Désélectionner des cases', () => setMode('erase'), 'btn');
+  let erasing = false;
   const squareBtn = btn('Select with Square', '', () => setMode('square'), 'btn');
   const count = h('input', { type: 'number', min: 1, value: 1 }); count.style.width = '60px';
   const step = (d) => { count.value = Math.max(1, (Number(count.value) || 1) + d); refresh(); };
@@ -203,19 +296,20 @@ if (!IS_PLAYER_MODE) (() => {
       flash = null; phase = 'done'; refresh();
     }, 150);
   }, 'btn btn-primary');
-  rp.body.append(unitBtn, squareBtn, h('div', { className: 'field-row' }, h('span', { textContent: 'Number to select' }), count, btn('▲', '', () => step(1), 'step-btn'), btn('▼', '', () => step(-1), 'step-btn')), h('div', { className: 'field-row' }, h('span', { textContent: 'Couleur' }), color), h('div', { className: 'field-row' }, h('span', { textContent: 'Durée (s)' }), duration), playersBtn, launch);
+  rp.body.append(unitBtn, squareBtn, eraseBtn, h('div', { className: 'field-row' }, h('span', { textContent: 'Number to select' }), count, btn('▲', '', () => step(1), 'step-btn'), btn('▼', '', () => step(-1), 'step-btn')), h('div', { className: 'field-row' }, h('span', { textContent: 'Couleur' }), color), h('div', { className: 'field-row' }, h('span', { textContent: 'Durée (s)' }), duration), playersBtn, launch);
   rp.close.onclick = () => { reset(); rp.el.style.display = 'none'; };
   const point = (e) => { const r = stage.getBoundingClientRect(), k = state.adminCamera.scale; return { x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k }; };
   canvas.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return; e.stopPropagation(); e.preventDefault();
     const p = point(e);
     if (mode === 'square') rect = { a: p, b: p };
+    else if (mode === 'erase') { erasing = true; cells.delete(cellAt(p.x, p.y).key); }
     else { const c = cellAt(p.x, p.y); if (cells.has(c.key)) cells.delete(c.key); else cells.set(c.key, c); }
     refresh();
   });
-  canvas.addEventListener('mousemove', (e) => { const p = point(e); if (rect) rect.b = p; else hover = cellAt(p.x, p.y); draw(); });
+  canvas.addEventListener('mousemove', (e) => { const p = point(e); if (rect) rect.b = p; else hover = cellAt(p.x, p.y); if (erasing) { cells.delete(hover.key); refresh(); } else draw(); });
   canvas.addEventListener('mouseleave', () => { hover = null; draw(); });
-  window.addEventListener('mouseup', () => { if (!rect) return; cellsIn(rect.a, rect.b).forEach((c) => cells.set(c.key, c)); rect = null; refresh(); });
+  window.addEventListener('mouseup', () => { erasing = false; if (!rect) return; cellsIn(rect.a, rect.b).forEach((c) => cells.set(c.key, c)); rect = null; refresh(); });
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && mode) setMode(mode); });
   // Renvoie l'état quand la fenêtre Joueur s'ouvre ou change de carte
   document.getElementById('btn-open-player').addEventListener('click', () => setTimeout(sendPlayers, 1200));
@@ -223,5 +317,5 @@ if (!IS_PLAYER_MODE) (() => {
   setPlayerMap = (id) => { setMap(id); sendPlayers(); };
   const load = loadMapIntoMemory;
   loadMapIntoMemory = async (...args) => { await load(...args); reset(); };
-  document.getElementById('tools-menu').append(btn('Randomize', '', () => { document.getElementById('tools-menu').classList.remove('open'); rp.show(); refresh(); }, 'ctx-item'));
+  document.getElementById('tools-menu').append(btn("Rand'o'Matic", '', () => { document.getElementById('tools-menu').classList.remove('open'); rp.show(); refresh(); }, 'ctx-item'));
 })();

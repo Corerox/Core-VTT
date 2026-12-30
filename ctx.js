@@ -9,11 +9,14 @@ if (!window.vttPlayerMode) (() => {
   new MutationObserver(applyOpacity).observe(document.body, { childList: true, subtree: true });
   applyOpacity();
 
+  window.resetPanelOpacity = () => { Object.keys(opacity).forEach((k) => delete opacity[k]); localStorage.removeItem('panelOpacity'); applyOpacity(); };
+
   const own = document.createElement('div');
   own.style.cssText = 'position:fixed;z-index:13000;display:none;flex-direction:column;background:#202633;border:1px solid #384052;border-radius:6px;padding:4px;min-width:170px';
   document.body.append(own);
   window.addEventListener('click', (e) => { if (!own.contains(e.target)) own.style.display = 'none'; });
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') own.style.display = 'none'; });
+  window.addEventListener('mousedown', (e) => { if (e.button !== 2 && !own.contains(e.target)) own.style.display = 'none'; }, true);
 
   const labelOf = (b, isPanel) => {
     const icon = b.textContent.trim();
@@ -37,6 +40,7 @@ if (!window.vttPlayerMode) (() => {
     const entries = [...source.querySelectorAll('button, input[type="color"]')].map((el) => (el.type === 'color'
       ? { label: 'Changer la couleur', run: () => el.click() }
       : { label: labelOf(el, !row), run: () => el.click(), disabled: el.disabled }));
+    if (onHeader && panel?.defaultSize) entries.push({ label: 'Taille par défaut', run: () => panel.defaultSize() });
     const { clientX: x, clientY: y } = e;
     // Après les menus déjà prévus par l'application, on complète avec ce qui manque
     setTimeout(() => {
